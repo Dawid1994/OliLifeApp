@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f7f5f0">
+  <meta name="description" content="Prywatny dziennik karmienia, snu i rozwoju dziecka.">
+  <title>OliLife — dziennik dziecka</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="overrides.css">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="OliLife — strona główna"><span class="brand-mark">o</span><span>OliLife</span></a>
+      <button class="icon-button" id="profile-shortcut" aria-label="Ustawienia profilu" title="Profil">☼</button>
+    </header>
+    <main id="main-content" tabindex="-1"></main>
+    <nav class="bottom-nav" aria-label="Główna nawigacja">
+      <button class="nav-item active" data-tab="today"><span>⌂</span><small>Dziś</small></button>
+      <button class="nav-item" data-tab="history"><span>▤</span><small>Historia</small></button>
+      <button class="nav-item" data-tab="growth"><span>↗</span><small>Rozwój</small></button>
+      <button class="nav-item" data-tab="guide"><span>♡</span><small>Dieta</small></button>
+      <button class="nav-item" data-tab="connections"><span>☏</span><small>Połącz</small></button>
+      <button class="nav-item" data-tab="settings"><span>☷</span><small>Więcej</small></button>
+    </nav>
+  </div>
+  <div id="modal-root"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+  <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+  <script defer src="firebase-config.js"></script>
+  <script defer src="firebase-sync.js"></script>
+  <script defer src="core.js"></script>
+  <script defer src="app.js"></script>
+</body>
+</html>

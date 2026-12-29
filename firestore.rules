@@ -1,0 +1,124 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+    function familyPath(familyId) {
+      return /databases/$(database)/documents/families/$(familyId);
+    }
+    function memberPath(familyId, uid) {
+      return /databases/$(database)/documents/families/$(familyId)/members/$(uid);
+    }
+    function invitePath(inviteId) {
+      return /databases/$(database)/documents/invites/$(inviteId);
+    }
+    function isMember(familyId) {
+      return signedIn() && exists(memberPath(familyId, request.auth.uid));
+    }
+    function isOwner(familyId) {
+      return isMember(familyId) &&
+        get(memberPath(familyId, request.auth.uid)).data.role == 'owner';
+    }
+    function validInviteMember(familyId, uid, member) {
+      return member.keys().hasOnly(['uid', 'role', 'inviteId', 'joinedAt']) &&
+        member.uid == uid &&
+        member.role == 'parent' &&
+        member.inviteId is string &&
+        getAfter(invitePath(member.inviteId)).data.familyId == familyId &&
+        getAfter(invitePath(member.inviteId)).data.usedBy == uid;
+    }
+
+    match /users/{uid} {
+      allow get: if signedIn() && request.auth.uid == uid;
+      allow list: if false;
+      allow create, update: if signedIn() &&
+        request.auth.uid == uid &&
+        request.resource.data.keys().hasOnly(['familyId']) &&
+        request.resource.data.familyId is string &&
+        existsAfter(memberPath(request.resource.data.familyId, uid));
+      allow delete: if false;
+    }
+
+    match /families/{familyId} {
+      allow get: if isMember(familyId);
+      allow list: if false;
+      allow create: if signedIn() &&
+        request.resource.data.keys().hasOnly(['ownerUid', 'createdAt']) &&
+        request.resource.data.ownerUid == request.auth.uid &&
+        getAfter(memberPath(familyId, request.auth.uid)).data.role == 'owner';
+      allow update, delete: if false;
+
+      match /members/{uid} {
+        allow get, list: if isMember(familyId);
+        allow create: if signedIn() &&
+          request.auth.uid == uid &&
+          (
+            request.resource.data.keys().hasOnly(['uid', 'role', 'joinedAt']) &&
+            request.resource.data.uid == uid &&
+            request.resource.data.role == 'owner' &&
+            getAfter(familyPath(familyId)).data.ownerUid == uid
+            ||
+            validInviteMember(familyId, uid, request.resource.data)
+          );
+        allow update, delete: if false;
+      }
+
+      match /shared/{documentId} {
+        allow get, list: if isMember(familyId);
+        allow create, update: if isMember(familyId) &&
+          documentId == 'profile' &&
+          request.resource.data.keys().hasOnly(['name', 'birthDate', 'nightMorning']) &&
+          request.resource.data.name is string &&
+          request.resource.data.name.size() <= 100 &&
+          request.resource.data.birthDate is string &&
+          request.resource.data.birthDate.size() <= 10 &&
+          request.resource.data.nightMorning is string &&
+          request.resource.data.nightMorning.size() <= 5;
+        allow delete: if false;
+      }
+
+      match /entries/{entryId} {
+        allow get, list: if isMember(familyId);
+        allow create, update: if isMember(familyId) &&
+          request.resource.data.keys().hasOnly([
+            'id', 'kind', 'type', 'time', 'start', 'end', 'measuredAt',
+            'windowStart', 'events', 'durationMs', 'amount', 'name',
+            'note', 'consistency', 'weight', 'height'
+          ]) &&
+          request.resource.data.id == entryId &&
+          request.resource.data.kind in ['feed', 'water', 'poop', 'nap', 'measurement', 'night'];
+        allow delete: if isMember(familyId);
+      }
+
+      match /migrations/{uid} {
+        allow get: if isMember(familyId) && request.auth.uid == uid;
+        allow list: if false;
+        allow create: if isMember(familyId) &&
+          request.auth.uid == uid &&
+          request.resource.data.keys().hasOnly(['entryCount', 'importedAt']) &&
+          request.resource.data.entryCount is int &&
+          request.resource.data.entryCount >= 0;
+        allow update, delete: if false;
+      }
+    }
+
+    match /invites/{inviteId} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if signedIn() &&
+        request.resource.data.keys().hasOnly(['familyId', 'createdBy', 'usedBy', 'createdAt', 'expiresAt']) &&
+        request.resource.data.createdBy == request.auth.uid &&
+        request.resource.data.usedBy == null &&
+        request.resource.data.familyId is string &&
+        isOwner(request.resource.data.familyId);
+      allow update: if signedIn() &&
+        resource.data.usedBy == null &&
+        resource.data.expiresAt > request.time &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedBy']) &&
+        request.resource.data.usedBy == request.auth.uid &&
+        getAfter(memberPath(resource.data.familyId, request.auth.uid)).data.inviteId == inviteId;
+      allow delete: if false;
+    }
+  }
+}
