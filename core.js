@@ -15,7 +15,7 @@
     if(sleeping&&calculationEnd>segmentStart){segments.push({start:segmentStart,end:calculationEnd,duration:calculationEnd-segmentStart});total+=calculationEnd-segmentStart}
     return {windowMs:calculationEnd-windowStart,totalSleepMs:total,segments,wakeCount:events.filter(e=>e.type==="wake").length,active:sleeping&&end===null};
   }
-  function validateNumber(value,min,max,label){const n=Number(value);if(!Number.isFinite(n)||n<min||n>max)throw new Error(`${label}: wpisz wartość od ${min} do ${max}.`);return n}
+  function validateNumber(value,min,max,label){const n=typeof value==="string"?Number(value.trim().replace(",",".")||NaN):Number(value);if(!Number.isFinite(n)||n<min||n>max)throw new Error(`${label}: wpisz wartość od ${min} do ${max}.`);return n}
   function normalizePhone(value){let digits=String(value||"").replace(/\D/g,"");if(digits.startsWith("00"))digits=digits.slice(2);if(digits.length<8||digits.length>15)throw new Error("Podaj numer WhatsApp z numerem kraju, np. +48 500 000 000.");return digits}
   function parseYouTubeUrl(value){
     let url;try{url=new URL(String(value||""))}catch{throw new Error("Wklej prawidłowy link do filmu lub playlisty YouTube.")}

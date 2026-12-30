@@ -65,6 +65,10 @@ test("stats: usual times need enough days and a forgotten night is ignored",()=>
   assert.equal(stats.patterns(data.slice(0,6),7,NOW).bedtime,null);
   assert.deepEqual(stats.sleepIntervals([{kind:"night",start:at(28,20),end:null,events:[]}],NOW),[]);
 });
+test("core: decimals accept a comma or a dot",()=>{
+  assert.equal(core.validateNumber("7,5",.1,100,"Waga"),7.5);assert.equal(core.validateNumber(" 7.45 ",.1,100,"Waga"),7.45);assert.equal(core.validateNumber("120",1,2000,"Ilość"),120);
+  for(const bad of ["","7,5,5","abc","0"])assert.throws(()=>core.validateNumber(bad,.1,100,"Waga"),undefined,bad);
+});
 test("core: since info",()=>{
   const info=core.sinceInfo([bottle(30,12),nap(30,13,14)],null,NOW);
   assert.equal(info.feed,Date.parse(at(30,12)));assert.deepEqual(info.sleep,{state:"awake",at:Date.parse(at(30,14))});

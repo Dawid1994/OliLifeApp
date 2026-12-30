@@ -64,7 +64,7 @@
       <h2>Dzień po dniu</h2>${table(["Dzień","Butelki","Posiłki i karmienia nocne","Woda","Wypróżnienia","Drzemki","Sen nocny"],daily,"")}
       <h2>Temperatura</h2>${table(["Data","Temperatura","Uwagi"],of("temperature").map(e=>[esc(when(e.time)),`${esc(num(e.temperature).toLocaleString("pl-PL"))} °C`,esc(e.note)||"—"]),"Brak zapisów w tym okresie.")}
       <h2>Podane leki</h2>${table(["Data","Lek","Ilość","Kto podał","Uwagi"],of("medicine").map(e=>[esc(when(e.time)),esc(e.name),esc(e.dose)||"—",esc(e.by)||"—",esc(e.note)||"—"]),"Brak zapisów w tym okresie.")}
-      <h2>Ostatnie pomiary</h2>${table(["Data","Waga","Wzrost","Uwagi"],measurements.map(e=>[esc(when(e.measuredAt)),e.weight?`${esc(e.weight)} kg`:"—",e.height?`${esc(e.height)} cm`:"—",esc(e.note)||"—"]),"Brak pomiarów.")}
+      <h2>Ostatnie pomiary</h2>${table(["Data","Waga","Wzrost","Uwagi"],measurements.map(e=>[esc(when(e.measuredAt)),e.weight?`${esc(num(e.weight).toLocaleString("pl-PL",{maximumFractionDigits:3}))} kg`:"—",e.height?`${esc(num(e.height).toLocaleString("pl-PL",{maximumFractionDigits:3}))} cm`:"—",esc(e.note)||"—"]),"Brak pomiarów.")}
       ${notes.length?`<h2>Notatki rodziców</h2>${table(["Data","Dotyczy","Notatka"],notes.map(e=>[esc(when(at(e))),esc(kind[e.kind]||"Wpis"),esc(e.note)]),"")}`:""}
       <p class="small">Dane wpisane ręcznie przez rodziców w aplikacji OliLife. „—” oznacza brak zapisu, a niekoniecznie brak zdarzenia. Drzemki i sen nocny są przypisane do dnia, w którym się zakończyły. Raport nie jest oceną medyczną. Wygenerowano: ${esc(when(now))}.</p>
     </body></html>`;
