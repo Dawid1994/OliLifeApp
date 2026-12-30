@@ -1,6 +1,6 @@
 // Builds the printable paediatrician report as a standalone HTML document without scripts.
 (function(root){
-  const DAY=86400000;
+  const DAY=86400000,OUTSIDE=["reminder","milestone"];
   const esc=value=>String(value??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   const num=value=>Number.isFinite(Number(value))?Number(value):0;
   const when=value=>new Intl.DateTimeFormat("pl-PL",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}).format(new Date(value));
@@ -13,7 +13,7 @@
     const rows=[];
     for(let i=0;i<days;i++){
       const date=new Date(now);date.setHours(12,0,0,0);date.setDate(date.getDate()-i);
-      const key=BabyCore.localDateKey(date),list=entries.filter(e=>dayOf(e)===key),of=kind=>list.filter(e=>e.kind===kind);
+      const key=BabyCore.localDateKey(date),list=entries.filter(e=>!OUTSIDE.includes(e.kind)&&dayOf(e)===key),of=kind=>list.filter(e=>e.kind===kind);
       const bottles=of("feed").filter(e=>e.type==="bottle"),nights=of("night").filter(e=>e.end);
       const nightMath=nights.map(n=>BabyCore.nightSleepSegments(n));
       rows.push({
@@ -38,7 +38,7 @@
   function build(state,days,now=Date.now()){
     const start=new Date(now);start.setHours(0,0,0,0);start.setDate(start.getDate()-days+1);
     const at=e=>Date.parse(e.time||e.measuredAt||e.end||e.start);
-    const entries=(state.entries||[]).filter(e=>e.kind!=="reminder"&&at(e)<=now);
+    const entries=(state.entries||[]).filter(e=>!OUTSIDE.includes(e.kind)&&at(e)<=now);
     const recent=entries.filter(e=>at(e)>=start.getTime()).sort((a,b)=>at(b)-at(a));
     const of=kind=>recent.filter(e=>e.kind===kind);
     const daily=dailyRows(entries,days,now).map(r=>r.empty?[dayLabel(r.key),"—","—","—","—","—","—"]:[

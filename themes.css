@@ -145,6 +145,27 @@ body .who-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; color: var(--m
 body .who-legend span { display: inline-flex; align-items: center; gap: 6px; }
 body .who-legend i { width: 15px; height: 3px; border-radius: 2px; background: var(--green); }
 body .who-legend i.band { height: 9px; background: var(--mint); border: 1px solid var(--green); }
+body .bottom-nav { padding-left: 4px; padding-right: 4px; }
+body .nav-item.active span { padding: 1px 9px; }
+body .stat-cells { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+body .stat-cells strong { font-size: 16px; }
+body .stat-range { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+body .stat-range .active { outline: 2px solid var(--green); }
+body .stat-range label { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--muted); }
+body .stat-range input { width: 74px; border: 1px solid var(--line); border-radius: 11px; background: var(--paper); color: var(--ink); padding: 8px; }
+body .stat-chart { height: auto; display: block; }
+body .stat-chart [data-stat-day] { cursor: pointer; }
+body .stat-night, body .who-legend i.stat-key-night { fill: var(--green); background: var(--green); }
+body .stat-nap, body .who-legend i.stat-key-nap { fill: var(--coral); background: var(--coral); }
+body .stat-feed { fill: var(--ink); stroke: var(--paper); stroke-width: .8; }
+body .who-legend i.stat-key-night, body .who-legend i.stat-key-nap { height: 9px; }
+body .who-legend i.stat-key-feed { width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+body .chart > line.stat-average { stroke: var(--coral); stroke-width: 1.5; stroke-dasharray: 5 4; }
+body .card > h3 { margin: 0 0 10px; font: 700 15px Manrope, sans-serif; }
+body .card > p { font-size: 13px; line-height: 1.55; margin: 8px 0 0; }
+#voice-preview { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-alt); font-size: 14px; }
+#voice-preview p { margin: 4px 0; }
+#voice-preview .voice-error { color: var(--danger-text); }
 body .since-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 body .night-open { width: 100%; margin-top: 12px; }
 body .since-card { padding: 14px; }

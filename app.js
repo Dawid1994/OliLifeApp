@@ -12,7 +12,7 @@
   const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const emptyState=()=>({profile:{name:"",birthDate:"",nightMorning:"08:00",growthReference:""},settings:{theme:"green"},integrations:{whatsappPhone:"",youtubeUrl:"",spotifyUrl:""},entries:[],timer:null});
   let state=load(), selectedDate=todayKey(), tab="today", growthMetric="weight", growthMonth=null, toastTimer, youtubePlayerOpen=false,lastInviteCode="",localMode=loadLocalMode();
-  let nightOpen=false,historyDays=14,library=[],libraryBusy="",sentReminders=null,homeKey="",homeAsked=0;
+  let nightOpen=false,historyDays=14,library=[],libraryBusy="",sentReminders=null,homeKey="",homeAsked=0,statsDays=14,statsDay=null,lastToday=todayKey(),widgetKey="";
   const ERASED_KEY="olilife-before-erase-v1";
   function load(){try{const raw=JSON.parse(localStorage.getItem(STORE)||"{}"),base=emptyState();return {...base,...raw,profile:{...base.profile,...raw.profile},settings:{...base.settings,...raw.settings},integrations:{...base.integrations,...raw.integrations}}}catch{return emptyState()}}
   function loadLocalMode(){try{return localStorage.getItem(LOCAL_MODE_KEY)==="1"}catch{return false}}
@@ -26,7 +26,12 @@
     const list=state.entries.filter(e=>e.kind==="reminder"&&!e.done).map(e=>({id:e.id,at:Date.parse(e.time)-(Number(e.remindMinutes)||0)*60000,title:String(e.name||"Wizyta"),text:dateTimeLabel(e.time)})).filter(r=>r.at>Date.now());
     const json=JSON.stringify(list);if(json!==sentReminders){sentReminders=json;device.syncReminders(json)}
   }
-  function save(sync=true){syncReminders();try{localStorage.setItem(STORE,JSON.stringify(state))}catch{notify("Brak miejsca na zapis. Wyeksportuj dane i zwolnij pamięć.")}if(sync)window.OliCloud?.saveState(state)}
+  function syncWidget(){
+    const device=window.OliLifeDevice;if(!device?.updateWidget)return;
+    const [feed,sleep]=sinceRows(),key=JSON.stringify([feed.at,sleep.at,sleep.label]);
+    if(key!==widgetKey){widgetKey=key;device.updateWidget(feed.at||0,sleep.at||0,sleep.label)}
+  }
+  function save(sync=true){syncReminders();syncWidget();try{localStorage.setItem(STORE,JSON.stringify(state))}catch{notify("Brak miejsca na zapis. Wyeksportuj dane i zwolnij pamięć.")}if(sync)window.OliCloud?.saveState(state)}
   function notify(s){const t=$("#toast");t.textContent=s;t.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove("show"),2400)}
   function esc(v=""){return String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
   function dateLabel(key){const d=new Date(`${key}T12:00:00`);if(key===todayKey())return "Dziś";if(key===BabyCore.localDateKey(new Date(Date.now()-86400000)))return "Wczoraj";return new Intl.DateTimeFormat("pl-PL",{weekday:"long",day:"numeric",month:"long"}).format(d)}
@@ -97,7 +102,7 @@
     const gate=Boolean(window.OliCloud&&!localMode&&(!status?.available||!status.user||!status.familyId||!status.ready));
     if(nav)nav.hidden=gate;if(profileButton)profileButton.hidden=gate;
     if(gate){main.innerHTML=renderAccessGate(status);return}
-    if(tab==="today")main.innerHTML=renderToday();else if(tab==="history")main.innerHTML=renderHistory();else if(tab==="growth")main.innerHTML=renderGrowth();else if(tab==="guide")main.innerHTML=renderGuide();else if(tab==="connections")main.innerHTML=renderConnections();else if(tab==="health")main.innerHTML=renderHealth();else main.innerHTML=renderSettings();
+    if(tab==="today")main.innerHTML=renderToday();else if(tab==="history")main.innerHTML=renderHistory();else if(tab==="growth")main.innerHTML=renderGrowth();else if(tab==="guide")main.innerHTML=renderGuide();else if(tab==="connections")main.innerHTML=renderConnections();else if(tab==="health")main.innerHTML=renderHealth();else if(tab==="rhythm")main.innerHTML=renderRhythm();else main.innerHTML=renderSettings();
   }
   function header(eyebrow,title,subtitle=""){return `<div class="page-heading"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1>${subtitle?`<div class="subtitle">${subtitle}</div>`:""}</div>`}
   function datePicker(){return `<div class="date-row"><div class="date-controls"><button data-day-shift="-1" aria-label="Poprzedni dzień">‹</button><span class="date-label">${esc(dateLabel(selectedDate))}</span><button data-day-shift="1" aria-label="Następny dzień">›</button></div><input class="date-picker" id="day-picker" type="date" value="${selectedDate}" aria-label="Wybierz dzień"></div>`}
@@ -107,9 +112,9 @@
     return `${header("WSPÓLNY DZIENNIK",`Dzień dobry${state.profile.name?`, ${esc(state.profile.name)}`:""}`,"Małe chwile, zapisane razem.")}${datePicker()}
     <section class="card hero-card"><div class="baby-line"><div class="avatar">♡</div><div><h2>${esc(state.profile.name||"Wasze dziecko")}</h2><p>${esc(ageLabel(state.profile.birthDate))}</p></div><button class="text-button" data-action="profile" style="margin-left:auto">Edytuj profil</button></div>
       <div class="day-summary"><div class="summary-cell"><strong>${bottles.length} · ${bottles.reduce((n,e)=>n+(Number(e.amount)||0),0)} ml</strong><span>butelki</span></div><div class="summary-cell"><strong>${solids.length}</strong><span>posiłki stałe</span></div><div class="summary-cell"><strong>${naps.length}</strong><span>drzemki</span></div></div></section>
-    ${selectedDate===todayKey()?renderSince()+renderUpcoming():""}
+    ${selectedDate===todayKey()?renderStaleNight()+renderSince()+renderUpcoming():""}
     ${selectedDate===todayKey()?timerCard():""}
-    <div class="section-title"><h2>Szybkie dodawanie</h2></div>
+    <div class="section-title"><h2>Szybkie dodawanie</h2><button class="primary small-button" data-action="voice">Powiedz lub wpisz</button></div>
     <div class="quick-grid">
       <button class="quick-button" data-action="bottle"><span class="quick-icon">🍼</span><span><strong>Butelka</strong><small>${lastBottleAmount()?`ostatnio ${esc(lastBottleAmount())} ml`:"dodaj mleko"}</small></span></button>
       <button class="quick-button" data-action="solid"><span class="quick-icon">🥣</span><span><strong>Posiłek</strong><small>stały / słoiczek</small></span></button>
@@ -135,7 +140,7 @@
   function timerElapsed(t){return Math.max(0,t.accumulated+(t.running?Date.now()-t.segmentStarted:0))}
   function timerCard(){const t=state.timer;if(!t)return `<section class="card timer-card"><div class="section-title" style="margin:0 0 7px"><h2>Stoper drzemki</h2><span class="chip">uruchamiasz ręcznie</span></div><p class="subtitle">Stoper nie włącza się sam. Po połączeniu z rodziną widać go na obu telefonach i każde z Was może go zatrzymać.</p><button class="primary" data-action="timer-start">Start drzemki</button></section>`;
     const elapsed=timerElapsed(t);return `<section class="card timer-card"><div class="section-title" style="margin:0"><h2>Stoper drzemki</h2><span class="chip">${t.running?"odlicza":"pauza"}</span></div><div class="timer-display" id="timer-display">${BabyCore.formatDuration(elapsed)}</div><div class="button-row">${t.running?`<button class="secondary" data-action="timer-pause">Pauza</button>`:`<button class="primary" data-action="timer-resume">Wznów</button>`}<button class="secondary" data-action="timer-finish">Zakończ i zapisz</button></div></section>`}
-  function kindName(e){return e.kind==="feed"?(e.type==="bottle"?"Butelka":"Posiłek stały"):({water:"Woda",poop:"Wypróżnienie",nap:"Drzemka",measurement:"Pomiar",night:"Sen nocny",medicine:"Lek",temperature:"Temperatura",reminder:"Wizyta"}[e.kind]||"Wpis")}
+  function kindName(e){return e.kind==="feed"?(e.type==="bottle"?"Butelka":"Posiłek stały"):({water:"Woda",poop:"Wypróżnienie",nap:"Drzemka",measurement:"Pomiar",night:"Sen nocny",medicine:"Lek",temperature:"Temperatura",reminder:"Wizyta",milestone:"Pierwszy raz"}[e.kind]||"Wpis")}
   function entryDescription(e){
     if(e.kind==="feed")return e.type==="bottle"?`${esc(e.amount)} ml mleka${e.note?` · ${esc(e.note)}`:""}`:`${esc(e.name)}${e.note?` · ${esc(e.note)}`:""}`;
     if(e.kind==="water")return `${e.amount?`${esc(e.amount)} ml · `:"ilość niepodana"}woda${e.note?` · ${esc(e.note)}`:""}`;
@@ -144,11 +149,11 @@
     if(e.kind==="measurement")return `${e.weight?`${esc(e.weight)} kg`:""}${e.weight&&e.height?" · ":""}${e.height?`${esc(e.height)} cm`:""}${e.note?` · ${esc(e.note)}`:""}`;
     if(e.kind==="medicine")return [e.name,e.dose,e.by&&`podał(a): ${e.by}`,e.note].filter(Boolean).map(esc).join(" · ");
     if(e.kind==="temperature")return `${esc(Number(e.temperature).toLocaleString("pl-PL"))} °C${e.note?` · ${esc(e.note)}`:""}`;
-    if(e.kind==="reminder")return [e.name,e.note].filter(Boolean).map(esc).join(" · ");
+    if(e.kind==="reminder"||e.kind==="milestone")return [e.name,e.note].filter(Boolean).map(esc).join(" · ");
     return e.kind==="night"?`Sen nocny · ${e.end?"zakończony":"trwa"}`:"";
   }
   function renderEntryRow(e,time=e.time||e.start||e.measuredAt,withDate=false){
-    const name=kindName(e),symbol=e.kind==="feed"?(e.type==="bottle"?"🍼":"🥣"):({water:"💧",poop:"💩",nap:"☁",measurement:"↗",night:"☾",medicine:"💊",temperature:"🌡",reminder:"📅"}[e.kind]||"•");
+    const name=kindName(e),symbol=e.kind==="feed"?(e.type==="bottle"?"🍼":"🥣"):({water:"💧",poop:"💩",nap:"☁",measurement:"↗",night:"☾",medicine:"💊",temperature:"🌡",reminder:"📅",milestone:"★"}[e.kind]||"•");
     return `<div class="entry"><span class="entry-time">${withDate?esc(dateTimeLabel(time)):timeLabel(time)}</span><span class="entry-symbol">${symbol}</span><div class="entry-text"><strong>${name}</strong><small>${entryDescription(e)}</small></div><div class="entry-actions"><button class="mini-action" data-edit="${esc(e.id)}" aria-label="Edytuj ${name}">✎</button><button class="mini-action" data-delete="${esc(e.id)}" aria-label="Usuń ${name}">×</button></div></div>`;
   }
   function renderEntries(items){if(!items.length)return `<div class="empty">Jeszcze nic tu nie zapisano.</div>`;return `<div class="entry-list">${sorted(items).map(e=>renderEntryRow(e)).join("")}</div>`}
@@ -185,7 +190,12 @@
       <p style="font-size:11px"><a class="source-link" href="https://www.who.int/tools/child-growth-standards/standards/weight-for-age" target="_blank" rel="noopener">WHO: tabele i siatki weight-for-age (po angielsku)</a> · <a class="source-link" href="https://ncez.pzh.gov.pl/dzieci-i-mlodziez/rozszerzanie-diety-niemowlat-co-warto-o-nim-wiedziec/" target="_blank" rel="noopener">NCEŻ PZH: Rozszerzanie diety niemowląt – polskie omówienie (2026)</a> · <a class="source-link" href="https://ncez.pzh.gov.pl/dzieci-i-mlodziez/zywienie-zdrowych-niemowlat-zaktualizowane-wytyczne/" target="_blank" rel="noopener">NCEŻ PZH: Żywienie zdrowych niemowląt – polskie omówienie (2021)</a></p>
     </section>
     <div class="section-title"><h2>Moje pomiary</h2></div><section class="card"><div class="metric-switch"><button data-metric="weight" class="${growthMetric==="weight"?"active":""}">Waga · kg</button><button data-metric="height" class="${growthMetric==="height"?"active":""}">Wzrost · cm</button></div>${drawChart(ms,growthMetric)}</section>
-    <div class="section-title"><h2>Historia pomiarów</h2><button class="primary small-button" data-action="measurement">+ Dodaj</button></div><section class="card">${renderEntries(ms)}</section>`;
+    <div class="section-title"><h2>Historia pomiarów</h2><button class="primary small-button" data-action="measurement">+ Dodaj</button></div><section class="card">${renderEntries(ms)}</section>
+    ${renderMilestones()}`;
+  }
+  function renderMilestones(){
+    const list=sorted(state.entries.filter(e=>e.kind==="milestone"));
+    return `<div class="section-title"><h2>Pierwsze razy</h2><button class="primary small-button" data-action="milestone">+ Dodaj</button></div><section class="card">${list.length?`<div class="entry-list">${list.map(e=>`<div class="entry"><span class="entry-symbol">★</span><div class="entry-text"><strong>${esc(e.name)}</strong><small>${esc(new Intl.DateTimeFormat("pl-PL",{dateStyle:"long"}).format(new Date(e.time)))}${e.note?` · ${esc(e.note)}`:""}</small></div><div class="entry-actions"><button class="mini-action" data-edit="${esc(e.id)}" aria-label="Edytuj">✎</button><button class="mini-action" data-delete="${esc(e.id)}" aria-label="Usuń">×</button></div></div>`).join("")}</div>`:`<div class="empty">Pierwszy ząb, pierwszy krok, pierwsze słowo…</div>`}</section>`;
   }
   function monthAgeLabel(month){if(month===0)return "0 mies.";if(month<12)return `${month} ${month===1?"miesiąc":month<5?"miesiące":"miesięcy"}`;const years=Math.floor(month/12),months=month%12;return `${years} ${years===1?"rok":years<5?"lata":"lat"}${months?` i ${months} mies.`:""}`}
   function kgLabel(value){return Number(value).toLocaleString("pl-PL",{minimumFractionDigits:1,maximumFractionDigits:1})}
@@ -268,6 +278,125 @@
     const info=BabyCore.sinceInfo(state.entries,state.timer),names={nap:"drzemka trwa",night:"śpi",awake:"nie śpi"};
     return [{key:"feed",label:"od karmienia",at:info.feed},{key:"sleep",label:info.sleep?names[info.sleep.state]:"od snu",at:info.sleep?.at??null}];
   }
+  // A night nobody ended would otherwise count the whole next day as sleep.
+  function isStale(night){return Boolean(night)&&!night.end&&Date.now()-Date.parse(night.start)>14*3600000}
+  function renderStaleNight(){const n=openNightEntry();return isStale(n)?`<div class="notice" style="margin:12px 0"><strong>Noc nie ma zakończenia</strong>Rozpoczęta: ${esc(dateTimeLabel(n.start))}. <button class="text-button" data-action="night-end" data-id="${esc(n.id)}">Podaj godzinę końca</button></div>`:""}
+  function nightEndForm(night){
+    const start=Date.parse(night.start),last=Math.max(start,...(night.events||[]).map(x=>Date.parse(x.at))),[h,m]=(state.profile.nightMorning||"08:00").split(":").map(Number),guess=new Date(start);
+    guess.setHours(h,m,0,0);if(guess.getTime()<=start)guess.setDate(guess.getDate()+1);
+    const end=Math.min(Date.now(),Math.max(guess.getTime(),last+60000));
+    formModal("Kiedy skończyła się noc?",`<p class="muted full" style="grid-column:1/-1;margin:0;font-size:13px">Początek: ${esc(dateTimeLabel(night.start))}. Sprawdź godzinę przed zapisaniem.</p>`+field("Koniec snu","end","datetime-local",toLocalInput(end),{required:true}),v=>{
+      const live=state.entries.find(x=>x.id===night.id),at=Date.parse(iso(v.end));
+      if(!live)throw Error("Ten sen został usunięty na drugim telefonie.");
+      if(at<=start)throw Error("Koniec snu musi być po jego początku.");if(at>Date.now()+60000)throw Error("Koniec snu nie może być w przyszłości.");
+      if((live.events||[]).some(x=>Date.parse(x.at)>at))throw Error("Koniec snu nie może być wcześniej niż zapisane pobudki i karmienia.");
+      replace({...live,end:new Date(at).toISOString()});notify("Zakończono zapis snu nocnego.");
+    });
+  }
+  function clockLabel(minute){return `${Math.floor(minute/60)}:${String(Math.round(minute%60)).padStart(2,"0")}`}
+  function shortDay(key){return new Intl.DateTimeFormat("pl-PL",{day:"numeric",month:"numeric"}).format(new Date(`${key}T12:00:00`))}
+  function rhythmChart(rows){
+    const w=340,left=34,right=6,plot=w-left-right,row=rows.length<=14?14:rows.length<=31?8:rows.length<=92?4:2.5,top=4,h=top+rows.length*row+18,x=m=>left+m/1440*plot,every=Math.ceil(rows.length/8);
+    const grid=[0,6,12,18,24].map(t=>`<line x1="${x(t*60)}" y1="${top}" x2="${x(t*60)}" y2="${h-16}" stroke="var(--line)"/><text class="chart-label" x="${x(t*60)}" y="${h-3}" text-anchor="middle">${t}:00</text>`).join("");
+    const body=rows.map((r,i)=>{const y=top+i*row,bar=Math.max(1.5,row-2);return `<g data-stat-day="${r.key}"><rect x="${left}" y="${y}" width="${plot}" height="${row}" fill="${r.key===statsDay?"var(--mint)":"transparent"}"/>${r.sleep.map(s=>`<rect x="${x(s.from)}" y="${y+1}" width="${Math.max(.8,x(s.to)-x(s.from))}" height="${bar}" rx="${Math.min(3,bar/2)}" class="stat-${s.type}"/>`).join("")}${r.feeds.map(m=>`<circle cx="${x(m)}" cy="${y+row/2}" r="${Math.max(1.1,Math.min(3,row/3.4))}" class="stat-feed"/>`).join("")}${i%every===0?`<text class="chart-label" x="${left-4}" y="${y+row/2+3}" text-anchor="end">${shortDay(r.key)}</text>`:""}</g>`}).join("");
+    return `<svg class="chart stat-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Sen i karmienia w ciągu doby, ${rows.length} dni">${grid}${body}</svg>`;
+  }
+  function barChart(rows,parts,unit,label,average){
+    const list=[...rows].reverse(),w=340,h=150,left=30,right=6,top=10,bottom=20,plot=w-left-right,totals=list.map(r=>parts.reduce((sum,p)=>sum+p.value(r),0)),max=Math.max(...totals,average||0);
+    if(!max)return `<div class="empty">Brak zapisów w tym okresie.</div>`;
+    const step=plot/list.length,y=v=>top+(1-v/max)*(h-top-bottom),every=Math.ceil(list.length/7);
+    return `<svg class="chart stat-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${label}"><line x1="${left}" y1="${y(0)}" x2="${w-right}" y2="${y(0)}" stroke="var(--line)"/><text class="chart-label" x="${left-4}" y="${top+4}" text-anchor="end">${unit(max)}</text>${list.map((r,i)=>{let base=0;const x=left+i*step,width=Math.max(1,step*.72);return `<g data-stat-day="${r.key}"><rect x="${x}" y="${top}" width="${step}" height="${h-top-bottom}" fill="${r.key===statsDay?"var(--mint)":"transparent"}"/>${parts.map(p=>{const v=p.value(r),from=base;base+=v;return v?`<rect x="${x+(step-width)/2}" y="${y(base)}" width="${width}" height="${Math.max(.8,y(from)-y(base))}" class="${p.css}"/>`:""}).join("")}${(list.length-1-i)%every===0?`<text class="chart-label" x="${x+step/2}" y="${h-5}" text-anchor="middle">${shortDay(r.key)}</text>`:""}</g>`}).join("")}${average?`<line x1="${left}" y1="${y(average)}" x2="${w-right}" y2="${y(average)}" class="stat-average"/>`:""}</svg>`;
+  }
+  function renderRhythm(){
+    const rows=OliStats.totals(state.entries,statsDays),average=OliStats.averages(rows),pattern=OliStats.patterns(state.entries,statsDays),known=rows.some(r=>!r.empty);
+    if(!rows.some(r=>r.key===statsDay))statsDay=rows[0].key;
+    const index=rows.findIndex(r=>r.key===statsDay),day=rows[index],hours=ms=>ms===null?"—":BabyCore.formatDuration(ms),round=(v,d=1)=>v===null?"—":v.toLocaleString("pl-PL",{maximumFractionDigits:d}),cell=(value,label)=>`<div class="summary-cell"><strong>${value}</strong><span>${label}</span></div>`;
+    const facts=[pattern.feedGapMs!==null&&`Zwykle ${hours(pattern.feedGapMs)} między karmieniami.`,pattern.napHours.length&&`Drzemki najczęściej zaczynają się około ${pattern.napHours.map(g=>clockLabel(g.minute)).join(", ")}.`,pattern.bedtime!==null&&`Noc zwykle zaczyna się około ${clockLabel(pattern.bedtime)}, a kończy około ${clockLabel(pattern.wakeTime)}.`].filter(Boolean);
+    return `${header("RYTM","Dni i wykresy","Podsumowania z Waszych wpisów.")}
+      <section class="card"><div class="date-row" style="margin:0 0 12px"><div class="date-controls"><button data-action="stat-prev" aria-label="Poprzedni dzień" ${index===rows.length-1?"disabled":""}>‹</button><span class="date-label">${esc(dateLabel(day.key))}</span><button data-action="stat-next" aria-label="Następny dzień" ${index===0?"disabled":""}>›</button></div></div>
+        <div class="stat-cells">${cell(day.bottles?`${day.bottles} · ${day.bottleMl} ml`:"—","butelki")}${cell(day.solids||"—","posiłki stałe")}${cell(day.nightFeeds||"—","karmienia nocne")}${cell(day.naps?`${day.naps} · ${hours(day.napMs)}`:"—","drzemki")}${cell(day.nights?hours(day.nightMs):"—",`sen nocny${day.nights?` · pobudki: ${day.wakes}`:""}`)}${cell(day.sleepKnown?hours(day.sleepMs):"—","sen razem")}${cell(day.water?`${day.water}${day.waterMl?` · ${day.waterMl} ml`:""}`:"—","woda")}${cell(day.poop||"—","wypróżnienia")}</div></section>
+      <div class="section-title"><h2>Wykresy</h2><span class="chip">${statsDays} dni</span></div>
+      <div class="stat-range">${[7,14,30,90].map(d=>`<button class="secondary small-button ${d===statsDays?"active":""}" data-stat-days="${d}" aria-pressed="${d===statsDays}">${d} dni</button>`).join("")}<label>Inny okres<input id="stats-days" type="number" inputmode="numeric" min="2" max="180" value="${statsDays}"></label></div>
+      ${known?`<section class="card"><h3>Rytm doby</h3>${rhythmChart(OliStats.rhythm(state.entries,statsDays))}<div class="who-legend"><span><i class="stat-key-night"></i>sen nocny</span><span><i class="stat-key-nap"></i>drzemka</span><span><i class="stat-key-feed"></i>karmienie</span></div></section>
+      <section class="card"><h3>Sen</h3>${barChart(rows,[{value:r=>r.nightMs/3600000,css:"stat-night"},{value:r=>r.napMs/3600000,css:"stat-nap"}],v=>`${Math.round(v)} h`,"Sen w kolejnych dniach w godzinach")}<p class="muted">Średnio: noc ${hours(average.nightMs)}, drzemki ${hours(average.napMs)}, pobudki ${round(average.wakes)}.</p></section>
+      <section class="card"><h3>Mleko z butelki</h3>${barChart(rows,[{value:r=>r.bottleMl,css:"stat-night"}],v=>`${Math.round(v)}`,"Mleko z butelki w kolejnych dniach w mililitrach",average.bottleMl)}<p class="muted">Średnio ${round(average.bottleMl,0)} ml dziennie i ${round(average.feeds)} karmień.</p></section>
+      <section class="card"><h3>Zwykłe pory</h3>${facts.length?facts.map(f=>`<p>${esc(f)}</p>`).join(""):`<p>Potrzeba przynajmniej kilku dni wpisów, aby zauważyć powtarzające się pory.</p>`}<p class="muted">To opis Waszych zapisów, a nie zalecenie. Średnie pomijają dzisiejszy dzień i dni bez danego wpisu. Drzemki i noce liczą się do dnia, w którym się skończyły.</p></section>`:`<section class="card"><div class="empty">Brak zapisów w tym okresie. Wykresy pojawią się po pierwszych wpisach.</div></section>`}`;
+  }
+  // ---- Voice and text entry ----
+  function resolveCommand(item){
+    const night=openNightEntry(),sleeping=night&&BabyCore.nightSleepSegments(night).active,lull=lullabyState(),torch=torchState();
+    const event=(type,label)=>({label,run:at=>{const live=openNightEntry();if(at<Date.parse(live.start))throw Error("Ta godzina jest wcześniejsza niż początek nocy.");live.events=[...(live.events||[]),{type,at:new Date(at).toISOString()}]}});
+    switch(item.command){
+      case "asleep":return night?sleeping?{error:"Dziecko jest już oznaczone jako śpiące."}:event("resleep","Ponowne zaśnięcie"):state.timer?{error:"Stoper drzemki już działa."}:{label:"Początek drzemki",run:at=>{state.timer={startedAt:new Date(at).toISOString(),segmentStarted:at,accumulated:0,running:true}}};
+      case "woke":return state.timer?{label:"Koniec drzemki",run:finishNap}:night?sleeping?event("wake","Pobudka"):{error:"Pobudka jest już zapisana."}:{error:"Nie ma rozpoczętej drzemki ani nocy."};
+      case "night-start":return night?{error:"Noc jest już rozpoczęta."}:{label:"Początek nocy",run:startNight};
+      case "night-end":return !night?{error:"Nie ma rozpoczętej nocy."}:isStale(night)&&!item.time?{error:"Podaj godzinę, np. „koniec nocy o 7”."}:{label:"Koniec nocy",run:at=>{if(at<=Date.parse(night.start)||(night.events||[]).some(x=>Date.parse(x.at)>at))throw Error("Koniec nocy musi być po jej początku i zapisanych pobudkach.");replace({...openNightEntry(),end:new Date(at).toISOString()})}};
+      case "night-feed":return night?event("feed","Karmienie nocne"):{error:"Podaj ilość, np. „karmienie 120”."};
+      case "night-mode":return {label:"Otwórz tryb nocny",run:()=>setNight(true)};
+      case "lullaby-on":case "lullaby-off":return !lull?.name?{error:"Najpierw wybierz kołysankę w zakładce Połącz."}:{label:item.command==="lullaby-on"?"Włącz kołysankę":"Zatrzymaj kołysankę",run:()=>item.command==="lullaby-on"?window.OliLifeLullaby.play():window.OliLifeLullaby.stop()};
+      case "torch-on":case "torch-off":return !torch?.available?{error:"Latarka jest niedostępna."}:{label:item.command==="torch-on"?"Włącz latarkę":"Wyłącz latarkę",run:()=>window.OliLifeTorch.setOn(item.command==="torch-on")};
+    }
+    return {error:"Nie znam tego polecenia."};
+  }
+  function describeVoice(item){
+    if(item.type==="error")return {error:item.message};
+    if(item.type==="command"){const c=resolveCommand(item);return c.error?c:{text:`${c.label}${item.time?` · ${dateTimeLabel(item.time)}`:""}`}}
+    const e=item.entry;return {html:`<strong>${kindName(e)}</strong> · ${entryDescription(e)}${e.kind==="nap"?"":` · ${esc(dateTimeLabel(e.time||e.measuredAt))}`}`};
+  }
+  function voicePreview(){
+    const input=$("#voice-text"),box=$("#voice-preview");if(!input||!box)return;
+    const items=OliVoice.parse(input.value),lines=items.map(describeVoice);
+    box.innerHTML=lines.length?lines.map(l=>`<p class="${l.error?"voice-error":""}">${l.html||esc(l.text||l.error)}</p>`).join(""):`<p class="muted">Tu zobaczysz, co zostanie zapisane.</p>`;
+    $("#voice-save").disabled=!lines.length||lines.some(l=>l.error);
+  }
+  function openVoice(text="",listen=false){
+    if($("#voice-form")){if(text)$("#voice-text").value=text}
+    else modal("Powiedz lub wpisz",`<form id="voice-form"><div class="field"><label for="voice-text">Co się wydarzyło?</label><textarea id="voice-text" rows="2" autocomplete="off" placeholder="np. butelka 120 o 14:20">${esc(text)}</textarea></div><button class="secondary" type="button" data-action="voice-listen">Mów</button><div id="voice-preview" aria-live="polite"></div><div class="modal-actions"><button class="secondary" type="button" data-close-modal>Anuluj</button><button class="primary" id="voice-save" type="submit">Zapisz</button></div></form><p class="muted" style="font-size:12px;line-height:1.55">Działa też: „woda 50”, „kupa miękka”, „temperatura 37,5”, „lek ibuprofen 2,5 ml”, „drzemka od 10 do 11:30”, „zasnęła”, „obudziła się”, „włącz kołysankę”. Mowę zamienia na tekst usługa telefonu lub przeglądarki. Podczas rozmowy WhatsApp mikrofon może być zajęty.</p>`);
+    voicePreview();if(listen)listenVoice();
+  }
+  function listenVoice(){
+    if(window.OliLifeDevice?.listen){window.OliLifeDevice.listen();return}
+    const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Recognition){notify("Ta przeglądarka nie rozpoznaje mowy. Możesz wpisać tekst.");$("#voice-text")?.focus();return}
+    const recognition=new Recognition();recognition.lang="pl-PL";recognition.onresult=ev=>openVoice(ev.results[0][0].transcript);recognition.onerror=()=>notify("Nie udało się rozpoznać mowy.");recognition.start();notify("Słucham…");
+  }
+  function saveVoice(){
+    const items=OliVoice.parse($("#voice-text").value),before=JSON.stringify({entries:state.entries,timer:state.timer});if(!items.length)return;
+    try{
+      for(const item of items){
+        if(item.type==="error")throw Error(item.message);
+        if(item.type==="command"){const c=resolveCommand(item);if(c.error)throw Error(c.error);c.run(item.time||Date.now());continue}
+        const e={...item.entry,id:uid()};
+        if(e.kind==="medicine"){e.by=state.settings.parentName||"";confirmMedicine(e.name)}
+        state.entries.push(e);
+      }
+    }catch(error){Object.assign(state,JSON.parse(before));notify(error.message);return}
+    $("#modal-root").innerHTML="";persistRender();notify(items.length>1?"Zapisano wpisy.":"Gotowe.");
+  }
+  function confirmMedicine(name){
+    const earlier=medicinesSince(DAY_MS).find(x=>x.name.trim().toLowerCase()===name.toLowerCase());
+    if(earlier&&!confirm(`${earlier.name}: podano już ${dateTimeLabel(earlier.time)}${earlier.by?` (${earlier.by})`:""}. Zapisać kolejne podanie?`))throw Error("Nie zapisano.");
+  }
+  function startNight(at=Date.now()){const start=new Date(at).toISOString();state.entries.push({id:uid(),kind:"night",start,windowStart:windowStartFor(start),end:null,events:[]})}
+  function finishNap(at=Date.now()){
+    const t=state.timer,start=Date.parse(t.startedAt);if(at<=start)throw Error("Koniec drzemki musi być po jej początku.");
+    const elapsed=Math.max(0,t.accumulated+(t.running?at-t.segmentStarted:0)),napId=`nap-${start}`;
+    // The id comes from the start time, so finishing on both phones still gives one nap.
+    state.entries=state.entries.filter(x=>x.id!==napId);state.entries.push({id:napId,kind:"nap",start:t.startedAt,end:new Date(at).toISOString(),durationMs:elapsed,note:""});state.timer=null;
+  }
+  // Widget, tiles and icon shortcuts open one of these screens.
+  function takeDeviceAction(){
+    const device=window.OliLifeDevice;if(!device?.takeAction||$(".bottom-nav").hidden)return;
+    const action=device.takeAction(),speech=device.takeSpeech();
+    if(action==="bottle")actionForm("bottle");else if(action==="night")setNight(true);else if(action==="voice")openVoice("",true);
+    if(speech)openVoice(speech);
+  }
+  function checkNewDay(){const today=todayKey();if(today===lastToday)return;if(selectedDate===lastToday)selectedDate=today;if(statsDay===lastToday)statsDay=today;lastToday=today;softRender()}
+  async function openMembers(){
+    try{
+      const members=await window.OliCloud.listMembers(),me=window.OliCloud.getStatus().user?.uid;
+      modal("Członkowie rodziny",`<div class="entry-list">${members.map(m=>`<div class="entry"><div class="entry-text"><strong>${m.uid===me?"Ty":"Drugi rodzic"}${m.role==="owner"?" · założyciel":""}</strong><small>${m.joinedAt?`od ${esc(new Intl.DateTimeFormat("pl-PL",{dateStyle:"long"}).format(m.joinedAt))}`:""}</small></div>${m.uid!==me?`<button class="danger small-button" data-remove-member="${esc(m.uid)}">Usuń</button>`:""}</div>`).join("")}</div><p class="muted" style="font-size:12px;line-height:1.55">Usunięte konto traci dostęp do wspólnego dziennika, ale dane zapisane wcześniej na jego telefonie mogą tam zostać. Jeśli zgubisz własny telefon, zmień hasło przez „Nie pamiętam hasła” na ekranie logowania.</p>`);
+    }catch(error){notify(error.message)}
+  }
   function homeState(){try{return JSON.parse(window.OliLifeHome.getState())}catch{return null}}
   // Shows a reading only while it is current; an old number must not look like the present one.
   function roomReading(s=homeState()){
@@ -329,8 +458,9 @@
       ${night?button("night-feed","🍼","Karmienie","",night.id):button("bottle","🍼","Butelka")}
       ${lull?lull.name?button("lullaby-toggle","♪",lull.playing?"Zatrzymaj kołysankę":"Włącz kołysankę",lull.playing?"on":""):button("night-lullaby","♪","Wybierz kołysankę"):""}
       ${torch?.available?button("torch-toggle","✦",torch.on?"Wyłącz latarkę":"Włącz latarkę",torch.on?"on":""):""}
+      ${button("voice","✎","Powiedz lub wpisz","wide")}
       ${night?button("night-end","⌂","Koniec nocy","wide",night.id):""}</div>
-      <p class="night-note" role="status">${esc([lull?.error,torch?.error,room?.note].filter(Boolean).join(" ")||(night?"Pomyłkę poprawisz na osi dnia.":""))}</p>`;
+      <p class="night-note" role="status">${esc([lull?.error,torch?.error,room?.note].filter(Boolean).join(" ")||(isStale(night)?"Poprzednia noc nie ma końca. Naciśnij „Koniec nocy” i podaj godzinę.":night?"Pomyłkę poprawisz na osi dnia.":""))}</p>`;
   }
   function renderNight(){
     const root=$("#night-root");if(!root)return;
@@ -394,7 +524,7 @@
     if(!s.user)return `<div class="settings-item"><h3>Konto i synchronizacja</h3><p>Zaloguj się albo utwórz konto. Dziennik działa lokalnie i offline; po połączeniu z rodziną kopia będzie synchronizowana przez internet.</p><form id="cloud-auth-form"><div class="field"><label for="cloud-email">E-mail</label><input id="cloud-email" name="email" type="email" autocomplete="email" required maxlength="254"></div><div class="field"><label for="cloud-password">Hasło</label><input id="cloud-password" name="password" type="password" autocomplete="current-password" minlength="8" required></div><div class="field"><label for="cloud-confirm-password">Powtórz hasło (tylko przy tworzeniu konta)</label><input id="cloud-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8"></div><div class="button-row"><button class="primary" type="submit" data-auth-action="login">Zaloguj</button><button class="secondary" type="submit" data-auth-action="register">Utwórz konto</button></div></form><button class="text-button" data-cloud-action="reset-password">Nie pamiętam hasła</button>${error}</div>`;
     if(!s.familyId)return `<div class="settings-item"><h3>Konto i synchronizacja</h3><p>Zalogowano jako <strong>${esc(s.user.email||"konto")}</strong>. Utwórz nową rodzinę albo dołącz kodem otrzymanym od drugiego rodzica.</p><div class="button-row"><button class="primary small-button" data-cloud-action="create-family">Utwórz rodzinę</button></div><form id="cloud-join-form" style="margin-top:12px"><div class="field"><label for="invite-code">Jednorazowy kod zaproszenia</label><input id="invite-code" name="code" type="text" inputmode="text" autocomplete="off" maxlength="48" required></div><button class="secondary small-button" type="submit">Dołącz do rodziny</button></form><p class="muted" style="font-size:12px;margin-top:8px">Lokalne wpisy zostaną zachowane na tym urządzeniu. Przed przeniesieniem zapytamy o zgodę.</p>${error}</div>`;
     const key=backupKey(s.user.uid),hasBackup=Boolean(localStorage.getItem(key)),migrationKey=`blisko-imported-v1:${s.user.uid}:${s.familyId}`;
-    return `<div class="settings-item"><h3>Wspólny dziennik</h3><p>Konto: <strong>${esc(s.user.email||"konto")}</strong><br>Rodzina: <code>${esc(s.familyId)}</code><br>${s.ready?(s.online?"Połączono":"Offline — zmiany zapiszą się lokalnie i zsynchronizują po powrocie internetu."):"Łączenie z danymi rodziny…"}</p>${s.persistence==="unavailable"?`<p class="muted" style="font-size:12px;margin-top:6px">Trwały cache offline nie jest dostępny w tej przeglądarce; lokalny zapis aplikacji nadal działa.</p>`:""}${s.role==="owner"?`<button class="primary small-button" data-cloud-action="create-invite">Utwórz kod zaproszenia</button><p class="muted" style="font-size:12px;margin-top:6px">Kod jest jednorazowy i ważny 24 godziny. Przekaż go drugiemu rodzicowi prywatnie.</p>`:""}${hasBackup&&!localStorage.getItem(migrationKey)?`<button class="secondary small-button" data-cloud-action="import-local">Dodaj do rodziny wpisy zachowane na tym urządzeniu</button>`:""}<div class="button-row" style="margin-top:12px"><button class="secondary small-button" data-cloud-action="sign-out">Wyloguj</button></div>${error}</div>`;
+    return `<div class="settings-item"><h3>Wspólny dziennik</h3><p>Konto: <strong>${esc(s.user.email||"konto")}</strong><br>Rodzina: <code>${esc(s.familyId)}</code><br>${s.ready?(s.online?"Połączono":"Offline — zmiany zapiszą się lokalnie i zsynchronizują po powrocie internetu."):"Łączenie z danymi rodziny…"}</p>${s.persistence==="unavailable"?`<p class="muted" style="font-size:12px;margin-top:6px">Trwały cache offline nie jest dostępny w tej przeglądarce; lokalny zapis aplikacji nadal działa.</p>`:""}${s.role==="owner"?`<button class="primary small-button" data-cloud-action="create-invite">Utwórz kod zaproszenia</button><p class="muted" style="font-size:12px;margin-top:6px">Kod jest jednorazowy i ważny 24 godziny. Przekaż go drugiemu rodzicowi prywatnie.</p><button class="secondary small-button" data-action="members">Członkowie rodziny</button>`:""}${hasBackup&&!localStorage.getItem(migrationKey)?`<button class="secondary small-button" data-cloud-action="import-local">Dodaj do rodziny wpisy zachowane na tym urządzeniu</button>`:""}<div class="button-row" style="margin-top:12px"><button class="secondary small-button" data-cloud-action="sign-out">Wyloguj</button></div>${error}</div>`;
   }
   function renderSettings(){return `${header("USTAWIENIA","Więcej","Profil, wygląd, konto, prywatność i kopia danych.")}<section class="card"><div class="settings-item"><h3>Profil dziecka</h3><p>${state.profile.name?`${esc(state.profile.name)} · ${esc(state.profile.birthDate||"brak daty urodzenia")}`:"Uzupełnij imię i datę urodzenia."}</p><button class="secondary small-button" data-action="profile">Edytuj profil</button></div>
     <div class="settings-item"><h3>Kolor motywu</h3><p>Motyw zapisuje się tylko na tym urządzeniu.</p><div class="theme-grid">${[["white","Biały"],["green","Zielony"],["blue","Niebieski"],["black","Czarny"]].map(([value,label])=>`<button class="secondary theme-choice ${state.settings.theme===value?"active":""}" type="button" data-theme-choice="${value}" aria-pressed="${state.settings.theme===value}">${label}</button>`).join("")}</div></div>
@@ -434,6 +564,8 @@
     const text=s.on?"Wyłącz latarkę":"Włącz latarkę",status=$("#torch-status");
     if(toggle.textContent!==text)toggle.textContent=text;if(status.textContent!==torchStatus(s))status.textContent=torchStatus(s);
   }
+  // In the Android app an embedded page could call the phone functions, so videos open in YouTube instead.
+  function canEmbedVideo(){return !window.OliLifeDevice&&!window.Capacitor?.isNativePlatform?.()}
   function renderConnections(){
     const phone=state.integrations.whatsappPhone||"",youtube=state.integrations.youtubeUrl||"",spotify=state.integrations.spotifyUrl||"";
     let media=null,mediaError="",spotifyMedia=null,spotifyError="";
@@ -453,7 +585,7 @@
       ${renderTorch()}
       <section class="card"><div class="section-title" style="margin-top:0"><h2>Kołysanki z YouTube</h2><span class="chip">internet wymagany</span></div>
       ${mediaError?`<div class="notice"><strong>Sprawdź link</strong>${esc(mediaError)}</div>`:""}
-      ${media?`<p class="muted" style="font-size:12px">Odtwarzacz załaduje się dopiero po Twoim kliknięciu. YouTube może pokazywać własne elementy i ograniczenia odtwarzania.</p><div class="button-row"><button class="primary" data-action="youtube-load">Załaduj odtwarzacz</button><a class="secondary small-button" style="text-decoration:none" href="${esc(media.watchUrl)}" target="_blank" rel="noopener noreferrer">Otwórz w YouTube</a></div>${youtubePlayerOpen?`<iframe class="youtube-player" src="${esc(media.embedUrl)}" title="Odtwarzacz YouTube" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>`:""}`:`<div class="empty">Wklej link do swojej playlisty lub filmu w formularzu powyżej, a potem zapisz.</div>`}
+      ${media?`<div class="button-row">${canEmbedVideo()?`<button class="primary" data-action="youtube-load">Załaduj odtwarzacz</button>`:""}<a class="secondary small-button" style="text-decoration:none" href="${esc(media.watchUrl)}" target="_blank" rel="noopener noreferrer">Otwórz w YouTube</a></div>${youtubePlayerOpen&&canEmbedVideo()?`<iframe class="youtube-player" src="${esc(media.embedUrl)}" title="Odtwarzacz YouTube" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>`:""}`:`<div class="empty">Wklej link do swojej playlisty lub filmu w formularzu powyżej, a potem zapisz.</div>`}
       <p class="muted" style="font-size:12px;line-height:1.55">Odtwarzanie odbywa się przez YouTube i wymaga internetu. OliLife nie pobiera ani nie zapisuje muzyki. Odtwarzanie po zablokowaniu ekranu nie jest gwarantowane i zależy od YouTube, przeglądarki oraz ustawień urządzenia.</p></section>
       <section class="card"><div class="section-title" style="margin-top:0"><h2>Spotify</h2><span class="chip">otwierane osobno</span></div>${spotifyError?`<div class="notice"><strong>Sprawdź link Spotify</strong>${esc(spotifyError)}</div>`:spotifyMedia?`<button class="primary" data-spotify-open="${esc(spotifyMedia.url)}">Otwórz w Spotify</button>`:`<div class="empty">Dodaj link do utworu lub playlisty Spotify w formularzu powyżej.</div>`}<p class="muted" style="font-size:12px;line-height:1.55;margin-top:10px">Odtwarzaniem zajmuje się aplikacja Spotify lub Spotify Web Player; OliLife nie loguje się do Spotify ani nie odtwarza muzyki wewnątrz aplikacji. Dostępne funkcje zależą od planu Spotify i połączenia z internetem.</p></section>`;
   }
@@ -506,8 +638,7 @@
       const f=medicineList()+field("Godzina","time","datetime-local",d.time,{required:true})+`<div class="field"><label for="f-name">Nazwa leku</label><input id="f-name" name="name" list="medicine-names" maxlength="100" autocomplete="off" required value="${esc(e?.name||"")}"><datalist id="medicine-names">${names.map(n=>`<option value="${esc(n)}">`).join("")}</datalist></div>`+field("Ilość, np. 2,5 ml (opcjonalnie)","dose","text",e?.dose||"")+field("Kto podał","by","text",e?e.by||"":state.settings.parentName||"")+field("Notatka (opcjonalnie)","note","textarea",d.note,{full:true});
       return formModal(e?"Edytuj podanie leku":"Zapisz podanie leku",f,v=>{
         const name=v.name.trim(),time=iso(v.time);if(!name)throw Error("Wpisz nazwę leku.");
-        const earlier=!e&&medicinesSince(DAY_MS).find(x=>x.name.trim().toLowerCase()===name.toLowerCase());
-        if(earlier&&!confirm(`${earlier.name}: podano już ${dateTimeLabel(earlier.time)}${earlier.by?` (${earlier.by})`:""}. Zapisać kolejne podanie?`))throw Error("Nie zapisano.");
+        if(!e)confirmMedicine(name);
         const r={id:e?.id||uid(),kind:"medicine",time,name:name.slice(0,100),dose:v.dose.trim().slice(0,60),by:v.by.trim().slice(0,40),note:v.note||""};
         if(!e)state.settings={...state.settings,parentName:r.by};
         if(e)replace(r);else state.entries.push(r);notify("Zapisano lek.");
@@ -518,6 +649,13 @@
       return formModal(e?"Edytuj temperaturę":"Zapisz temperaturę",field("Godzina","time","datetime-local",d.time,{required:true})+field("Temperatura (°C)","temperature","number",e?.temperature||"",{required:true,min:30,max:45,step:"0.1"})+field("Notatka, np. miejsce pomiaru","note","textarea",d.note,{full:true}),v=>{
         const r={id:e?.id||uid(),kind:"temperature",time:iso(v.time),temperature:BabyCore.validateNumber(v.temperature,30,45,"Temperatura"),note:v.note||""};
         if(e)replace(r);else state.entries.push(r);notify("Zapisano temperaturę.");
+      });
+    }
+    if(action==="milestone"){
+      return formModal(e?"Edytuj pierwszy raz":"Dodaj pierwszy raz",field("Co się wydarzyło?","name","text",e?.name||"",{required:true,full:true})+field("Kiedy","time","datetime-local",e?toLocalInput(e.time):nowLocalInput(),{required:true})+field("Notatka (opcjonalnie)","note","textarea",e?.note||"",{full:true}),v=>{
+        const name=v.name.trim();if(!name)throw Error("Wpisz, co się wydarzyło.");
+        const r={id:e?.id||uid(),kind:"milestone",time:iso(v.time),name:name.slice(0,100),note:v.note||""};
+        if(e)replace(r);else state.entries.push(r);notify("Zapisano.");
       });
     }
     if(action==="reminder"){
@@ -660,13 +798,13 @@
     const d=parsed?.data;if(parsed?.format!=="blisko-backup-v1"||!d?.profile||!Array.isArray(d.entries)||d.entries.length>10000)throw Error("Nieprawidłowa kopia OliLife.");
     if(typeof d.profile.name!=="string"||d.profile.name.length>100||typeof d.profile.birthDate!=="string")throw Error("Nieprawidłowy profil w kopii.");
     const validDate=v=>typeof v==="string"&&Number.isFinite(Date.parse(v));
-    const allowed=["feed","water","poop","nap","measurement","night","medicine","temperature","reminder"];
+    const allowed=["feed","water","poop","nap","measurement","night","medicine","temperature","reminder","milestone"];
     for(const e of d.entries){
       if(!e||typeof e!=="object"||typeof e.id!=="string"||e.id.length>120||!allowed.includes(e.kind))throw Error("Kopia zawiera nieznany wpis.");
       if(e.kind==="feed"&&(!["bottle","solid"].includes(e.type)||!validDate(e.time)||typeof e.note!=="string"||e.note.length>2000||e.type==="bottle"&&(!Number.isFinite(Number(e.amount))||Number(e.amount)<1||Number(e.amount)>2000)||e.type==="solid"&&typeof e.name!=="string"))throw Error("Kopia zawiera nieprawidłowe karmienie.");
-      if(["water","poop","medicine","temperature","reminder"].includes(e.kind)&&!validDate(e.time))throw Error("Kopia zawiera nieprawidłową datę.");
+      if(["water","poop","medicine","temperature","reminder","milestone"].includes(e.kind)&&!validDate(e.time))throw Error("Kopia zawiera nieprawidłową datę.");
       if(e.kind==="water"&&e.amount!=null&&!Number.isFinite(Number(e.amount)))throw Error("Kopia zawiera nieprawidłową ilość wody.");
-      if(["medicine","reminder"].includes(e.kind)&&(typeof e.name!=="string"||e.name.length>100))throw Error("Kopia zawiera nieprawidłową nazwę.");
+      if(["medicine","reminder","milestone"].includes(e.kind)&&(typeof e.name!=="string"||e.name.length>100))throw Error("Kopia zawiera nieprawidłową nazwę.");
       if(e.kind==="temperature"&&!Number.isFinite(Number(e.temperature)))throw Error("Kopia zawiera nieprawidłową temperaturę.");
       if(e.kind==="nap"&&(!validDate(e.start)||!validDate(e.end)||!Number.isFinite(Number(e.durationMs))||Number(e.durationMs)<0))throw Error("Kopia zawiera nieprawidłową drzemkę.");
       if(e.kind==="measurement"&&(!validDate(e.measuredAt)||e.weight!=null&&(!Number.isFinite(Number(e.weight))||Number(e.weight)<.1||Number(e.weight)>100)||e.height!=null&&(!Number.isFinite(Number(e.height))||Number(e.height)<1||Number(e.height)>250)))throw Error("Kopia zawiera nieprawidłowy pomiar.");
@@ -686,13 +824,17 @@
     if(action==="home-change"){const s=homeState();window.OliLifeHome.connect(s.url,"");return}
     if(action==="home-disconnect"){if(confirm("Odłączyć Home Assistant i usunąć token z tego telefonu?")){window.OliLifeHome.disconnect();render()}return}
     if(action==="night-mode")return setNight(true);
+    if(action==="voice")return openVoice("",Boolean(window.OliLifeDevice?.listen));
+    if(action==="voice-listen")return listenVoice();
+    if(action==="members")return openMembers();
+    if(action==="stat-prev"||action==="stat-next"){const d=new Date(`${statsDay}T12:00:00`);d.setDate(d.getDate()+(action==="stat-next"?1:-1));statsDay=BabyCore.localDateKey(d);render();return}
     if(action==="night-close")return setNight(false);
     if(action==="night-lullaby"){setNight(false);changeTab("connections");return}
     if(action==="history-more"){historyDays+=30;render();return}
     if(action==="report")return createReport();
     if(action==="notifications"){window.OliLifeDevice?.requestNotifications();notify("Jeśli okno się nie pojawi, włącz powiadomienia w ustawieniach telefonu.");return}
     if(action==="reminder-done"){const e=state.entries.find(x=>x.id===id);if(e){replace({...e,done:true});persistRender();notify("Oznaczono wizytę jako odbytą.")}return}
-    if(action==="night-start-now"){if(!openNightEntry()){const now=new Date().toISOString();state.entries.push({id:uid(),kind:"night",start:now,windowStart:windowStartFor(now),end:null,events:[]});persistRender();notify("Rozpoczęto sen nocny.")}return}
+    if(action==="night-start-now"){if(!openNightEntry()){startNight();persistRender();notify("Rozpoczęto sen nocny.")}return}
     if(action==="restore-erased"){
       try{const backup=JSON.parse(localStorage.getItem(ERASED_KEY)),known=new Set(state.entries.map(e=>e.id));
         state={...state,profile:state.profile.name?state.profile:backup.profile,integrations:Object.values(state.integrations).some(Boolean)?state.integrations:backup.integrations,entries:[...state.entries,...backup.entries.filter(e=>!known.has(e.id))]};
@@ -702,16 +844,14 @@
     if(action==="torch-toggle"){const s=torchState();if(s){window.OliLifeTorch.setOn(!s.on);setTimeout(()=>{refreshTorch();renderNight()},300)}return}
     if(action==="lullaby-pick"){window.OliLifeLullaby?.pick();return}
     if(action==="lullaby-toggle"){if(lullabyState()?.playing)window.OliLifeLullaby.stop();else window.OliLifeLullaby?.play();setTimeout(()=>{refreshLullaby();renderNight()},300);return}
-    if(action==="youtube-load"){try{BabyCore.parseYouTubeUrl(state.integrations.youtubeUrl);youtubePlayerOpen=true;render()}catch(e){notify(e.message)}return}
-    if(["profile","bottle","solid","water","poop","nap","measurement","night","medicine","temperature","reminder"].includes(action))return actionForm(action);
+    if(action==="youtube-load"){if(!canEmbedVideo())return;try{BabyCore.parseYouTubeUrl(state.integrations.youtubeUrl);youtubePlayerOpen=true;render()}catch(e){notify(e.message)}return}
+    if(["profile","bottle","solid","water","poop","nap","measurement","night","medicine","temperature","reminder","milestone"].includes(action))return actionForm(action);
     if(action==="timer-start"){if(state.timer)return;state.timer={startedAt:new Date().toISOString(),segmentStarted:Date.now(),accumulated:0,running:true};persistRender();return}
     if(action==="timer-pause"&&state.timer?.running){state.timer.accumulated=timerElapsed(state.timer);state.timer.running=false;state.timer.segmentStarted=null;persistRender();return}
     if(action==="timer-resume"&&state.timer&&!state.timer.running){state.timer.running=true;state.timer.segmentStarted=Date.now();persistRender();return}
-    if(action==="timer-finish"&&state.timer){const t=state.timer,elapsed=timerElapsed(t),end=new Date(),napId=`nap-${Date.parse(t.startedAt)}`;
-      // The id comes from the start time, so finishing on both phones still gives one nap.
-      state.entries=state.entries.filter(x=>x.id!==napId);state.entries.push({id:napId,kind:"nap",start:t.startedAt,end:end.toISOString(),durationMs:elapsed,note:""});state.timer=null;persistRender();notify("Drzemka zapisana.");return}
+    if(action==="timer-finish"&&state.timer){try{finishNap()}catch(error){notify(error.message);return}persistRender();notify("Drzemka zapisana.");return}
     if(action==="night-wake"||action==="night-resleep"||action==="night-feed"){const n=state.entries.find(x=>x.id===id);if(!n)return;n.events=n.events||[];n.events.push({type:action==="night-wake"?"wake":action==="night-resleep"?"resleep":"feed",at:new Date().toISOString()});$("#modal-root").innerHTML="";persistRender();notify(action==="night-feed"?"Zapisano karmienie nocne.":action==="night-wake"?"Zapisano pobudkę.":"Zapisano ponowne zaśnięcie.");return}
-    if(action==="night-end"){const n=state.entries.find(x=>x.id===id);if(n){n.end=new Date().toISOString();$("#modal-root").innerHTML="";persistRender();notify("Zakończono zapis snu nocnego.")}return}
+    if(action==="night-end"){const n=state.entries.find(x=>x.id===id);if(isStale(n))return nightEndForm(n);if(n){n.end=new Date().toISOString();$("#modal-root").innerHTML="";persistRender();notify("Zakończono zapis snu nocnego.")}return}
     if(action==="export"){const text=JSON.stringify({format:"blisko-backup-v1",exportedAt:new Date().toISOString(),data:state},null,2);if(window.OliLifeDevice?.saveFile){window.OliLifeDevice.saveFile(`olilife-kopia-${todayKey()}.json`,text);return}const blob=new Blob([text],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`olilife-kopia-${todayKey()}.json`;a.click();URL.revokeObjectURL(a.href);notify("Pobrano kopię danych.");return}
     if(action==="import"){$("#import-file")?.click();return}
     if(action==="erase"){const shared=Boolean(window.OliCloud?.getStatus().familyId);const typed=prompt(`${shared?"To usunie profil i wszystkie wpisy z telefonów całej rodziny.":"To usunie cały profil i wszystkie wpisy."} Aby potwierdzić, wpisz: USUŃ`);if(typed===null)return;if(typed.trim().toUpperCase()!=="USUŃ"){notify("Nie usunięto. Wpisane słowo się nie zgadza.");return}{
@@ -726,6 +866,9 @@
     const spotify=ev.target.closest("[data-spotify-open]");if(spotify){const url=spotify.dataset.spotifyOpen;if(window.OliLifeUpdater?.openSpotify)window.OliLifeUpdater.openSpotify(url);else window.open(url,"_blank","noopener");return}
     const theme=ev.target.closest("[data-theme-choice]");if(theme){const value=theme.dataset.themeChoice;if(["white","green","blue","black"].includes(value)){state.settings={...state.settings,theme:value};applyTheme();persistRender()}return}
     const whoSex=ev.target.closest("[data-who-sex]");if(whoSex){const value=whoSex.dataset.whoSex;if(["girls","boys"].includes(value)){state.profile={...state.profile,growthReference:value};persistRender()}return}
+    const statDays=ev.target.closest("[data-stat-days]");if(statDays){statsDays=Number(statDays.dataset.statDays);render();return}
+    const statDay=ev.target.closest("[data-stat-day]");if(statDay){statsDay=statDay.dataset.statDay;render();return}
+    const member=ev.target.closest("[data-remove-member]");if(member){if(confirm("Usunąć tę osobę z rodziny? Straci dostęp do wspólnego dziennika."))window.OliCloud.removeMember(member.dataset.removeMember).then(()=>{$("#modal-root").innerHTML="";notify("Usunięto z rodziny.")}).catch(error=>notify(error.message));return}
     const act=ev.target.closest("[data-action]");if(act){handleAction(act.dataset.action,act.dataset.id);return}
     const nightEventEdit=ev.target.closest("[data-edit-night-event]");if(nightEventEdit){const e=state.entries.find(x=>x.id===nightEventEdit.dataset.editNightEvent);if(e)nightEventForm(e,Number(nightEventEdit.dataset.eventIndex));return}
     const nightEventDelete=ev.target.closest("[data-delete-night-event]");if(nightEventDelete){const e=state.entries.find(x=>x.id===nightEventDelete.dataset.deleteNightEvent),index=Number(nightEventDelete.dataset.eventIndex);if(!e?.events?.[index])return;if(confirm("Usunąć to zdarzenie snu? Tej operacji nie można cofnąć.")){const target=e.events[index],live=state.entries.find(x=>x.id===e.id);if(live)live.events=(live.events||[]).filter(x=>x.type!==target.type||x.at!==target.at);persistRender();notify("Usunięto zdarzenie snu.")}return}
@@ -735,12 +878,13 @@
     const metric=ev.target.closest("[data-metric]");if(metric){growthMetric=metric.dataset.metric;render();return}
     if(ev.target.closest("[data-close-modal]")||ev.target.matches("[data-close-overlay]"))$("#modal-root").innerHTML="";
   });
-  document.addEventListener("change",ev=>{if(ev.target.id==="night-brightness"){save(false);return}if(ev.target.id==="day-picker"){selectedDate=ev.target.value||todayKey();render();return}if(ev.target.id==="who-month-slider"){growthMonth=Number(ev.target.value);render()}});
-  document.addEventListener("input",ev=>{if(ev.target.id==="night-brightness"){state.settings={...state.settings,nightBrightness:Number(ev.target.value)};applyNightLevel()}if(ev.target.id==="lullaby-volume")window.OliLifeLullaby?.setVolume(Number(ev.target.value));if(ev.target.id==="torch-level"){window.OliLifeTorch?.setLevel(Number(ev.target.value));$("#torch-level-label").textContent=`${ev.target.value} z ${ev.target.max}`}});
-  setInterval(()=>{refreshLullaby();refreshTorch();refreshHome();refreshSince()},1000);
+  document.addEventListener("change",ev=>{if(ev.target.id==="stats-days"){statsDays=Math.max(2,Math.min(180,Math.round(Number(ev.target.value))||14));render();return}if(ev.target.id==="night-brightness"){save(false);return}if(ev.target.id==="day-picker"){selectedDate=ev.target.value||todayKey();render();return}if(ev.target.id==="who-month-slider"){growthMonth=Number(ev.target.value);render()}});
+  document.addEventListener("input",ev=>{if(ev.target.id==="voice-text")voicePreview();if(ev.target.id==="night-brightness"){state.settings={...state.settings,nightBrightness:Number(ev.target.value)};applyNightLevel()}if(ev.target.id==="lullaby-volume")window.OliLifeLullaby?.setVolume(Number(ev.target.value));if(ev.target.id==="torch-level"){window.OliLifeTorch?.setLevel(Number(ev.target.value));$("#torch-level-label").textContent=`${ev.target.value} z ${ev.target.max}`}});
+  setInterval(()=>{refreshLullaby();refreshTorch();refreshHome();refreshSince();takeDeviceAction();checkNewDay()},1000);
   document.addEventListener("change",ev=>{const file=ev.target.id==="library-file"&&ev.target.files?.[0];if(file)libraryTask("Dodawanie",async progress=>{await window.OliCloud.uploadLullaby(file,library,progress);return "Dodano kołysankę do biblioteki."})});
   document.addEventListener("submit",async ev=>{
     ev.preventDefault();
+    if(ev.target.id==="voice-form"){saveVoice();return}
     if(ev.target.id==="home-form"){const data=new FormData(ev.target);window.OliLifeHome?.connect(String(data.get("url")),String(data.get("token")));refreshHome();return}
     if(await handleCloudForm(ev))return;
     if(ev.target.id!=="connections-form")return;
@@ -764,7 +908,12 @@
   if("serviceWorker"in navigator&&location.protocol!=="file:"&&location.hostname!=="localhost"&&!window.Capacitor?.isNativePlatform?.())window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
    applyTheme();
    syncReminders();
+   syncWidget();
    render();
-  window.OliCloud?.init({onState:cloudStateChanged,onStatus:cloudStatusChanged,onLibrary:list=>{library=list;if(tab==="connections")softRender()}});
+  window.OliCloud?.init({onState:cloudStateChanged,onStatus:cloudStatusChanged,onLibrary:(list,complete)=>{
+    library=list;
+    // Free the space of lullabies the other parent deleted, but never interrupt one that is playing.
+    if(complete){const s=lullabyState();for(const id of s?.files||[])if(!list.some(item=>item.id===id)&&!(s.playing&&s.libraryId===id))window.OliLifeLullaby.deleteFile(id)}
+    if(tab==="connections")softRender()}});
   setInterval(()=>{if(state.timer?.running&&tab==="today"){const el=$("#timer-display");if(el)el.textContent=BabyCore.formatDuration(timerElapsed(state.timer))}},1000);
 })();

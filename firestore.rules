@@ -61,7 +61,9 @@ service cloud.firestore {
             ||
             validInviteMember(familyId, uid, request.resource.data)
           );
-        allow update, delete: if false;
+        allow update: if false;
+        // The owner can remove another parent, never themselves.
+        allow delete: if isOwner(familyId) && uid != request.auth.uid;
       }
 
       // Nap stopwatch shown on every phone in the family.
@@ -115,7 +117,7 @@ service cloud.firestore {
             'dose', 'by', 'temperature', 'remindMinutes', 'done'
           ]) &&
           request.resource.data.id == entryId &&
-          request.resource.data.kind in ['feed', 'water', 'poop', 'nap', 'measurement', 'night', 'medicine', 'temperature', 'reminder'];
+          request.resource.data.kind in ['feed', 'water', 'poop', 'nap', 'measurement', 'night', 'medicine', 'temperature', 'reminder', 'milestone'];
         allow delete: if isMember(familyId);
       }
 

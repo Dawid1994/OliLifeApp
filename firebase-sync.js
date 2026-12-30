@@ -17,7 +17,7 @@
     return out;
   }
   const status = {available:false,user:null,familyId:null,role:null,familyLookup:false,ready:false,error:"",persistence:"pending"};
-  let auth=null, db=null, callbacks={}, stopProfile=null, stopEntries=null, stopTimer=null, stopLibrary=null;
+  let auth=null, db=null, callbacks={}, stopProfile=null, stopEntries=null, stopTimer=null, stopLibrary=null, stopMember=null;
   let lastSnapshot=null, generation=0;
 
   function emitStatus(){callbacks.onStatus?.({...status})}
@@ -41,10 +41,12 @@
   }
   function clearFamilyListeners(){
     generation++;
-    stopProfile?.();stopEntries?.();stopTimer?.();stopLibrary?.();stopProfile=null;stopEntries=null;stopTimer=null;stopLibrary=null;
-    callbacks.onLibrary?.([]);
+    stopProfile?.();stopEntries?.();stopTimer?.();stopLibrary?.();stopMember?.();stopMember=null;stopProfile=null;stopEntries=null;stopTimer=null;stopLibrary=null;
+    callbacks.onLibrary?.([],false);
     lastSnapshot=null;status.familyId=null;status.ready=false;
   }
+  // The owner removed this account from the family; offer joining again instead of loading forever.
+  function accessLost(){clearFamilyListeners();status.role=null;status.error="To konto nie ma już dostępu do rodziny. Poproś o nowy kod zaproszenia.";emitStatus()}
   function docPath(familyId){return db.collection("families").doc(familyId)}
   function normalizedTimer(source){
     if(!source||source.active===false||typeof source.startedAt!=="string")return null;
@@ -81,14 +83,18 @@
         entries=snapshot.docs.map(doc=>({...doc.data(),id:doc.id})).filter(entry=>entry.deleted!==true);
         entriesReady=true;publish();
       },
-      error=>{status.error=cleanError(error);emitStatus()}
+      error=>{if(currentGeneration!==generation)return;if(error.code==="permission-denied"){accessLost();return}status.error=cleanError(error);emitStatus()}
     );
     stopTimer=docPath(familyId).collection("shared").doc("timer").onSnapshot(
       snapshot=>{timer=snapshot.exists?normalizedTimer(snapshot.data()):undefined;timerReady=true;publish()},
       error=>{timerReady=true;status.error=cleanError(error);publish();emitStatus()}
     );
-    stopLibrary=docPath(familyId).collection("lullabies").onSnapshot(
-      snapshot=>{if(currentGeneration===generation)callbacks.onLibrary?.(snapshot.docs.map(doc=>({...doc.data(),id:doc.id})))},
+    stopMember=docPath(familyId).collection("members").doc(status.user.uid).onSnapshot({includeMetadataChanges:true},
+      snapshot=>{if(currentGeneration===generation&&!snapshot.exists&&!snapshot.metadata.fromCache)accessLost()},
+      error=>{if(currentGeneration===generation&&error.code==="permission-denied")accessLost()}
+    );
+    stopLibrary=docPath(familyId).collection("lullabies").onSnapshot({includeMetadataChanges:true},
+      snapshot=>{if(currentGeneration===generation)callbacks.onLibrary?.(snapshot.docs.map(doc=>({...doc.data(),id:doc.id})),!snapshot.metadata.fromCache)},
       error=>{status.error=cleanError(error);emitStatus()}
     );
   }
@@ -108,7 +114,16 @@
         status.role=member.exists?member.data().role:null;
         watchFamily(familyId);
       }else emitStatus();
-    }catch(error){status.familyLookup=false;status.error=cleanError(error);emitStatus()}
+    }catch(error){status.familyLookup=false;if(error?.code==="permission-denied"){accessLost();return}status.error=cleanError(error);emitStatus()}
+  }
+  async function listMembers(){
+    if(!status.familyId)throw new Error("Najpierw połącz konto z rodziną.");
+    const snapshot=await docPath(status.familyId).collection("members").get();
+    return snapshot.docs.map(doc=>({uid:doc.id,role:doc.data().role,joinedAt:doc.data().joinedAt?.toDate?.()||null}));
+  }
+  async function removeMember(uid){
+    if(status.role!=="owner"||uid===status.user?.uid)throw new Error("Tylko osoba, która utworzyła rodzinę, może usuwać innych.");
+    await docPath(status.familyId).collection("members").doc(uid).delete();
   }
   function init(handlers={}){
     callbacks=handlers;
@@ -332,5 +347,5 @@
     await batch.commit();
   }
   function getStatus(){return {...status,online:navigator.onLine}}
-  window.OliCloud={init,signUp,signIn,signOut,resetPassword,uploadLullaby,downloadLullaby,deleteLullaby,createFamily,acceptInvite,createInvite,importLocal,saveState,getStatus};
+  window.OliCloud={init,signUp,signIn,signOut,resetPassword,listMembers,removeMember,uploadLullaby,downloadLullaby,deleteLullaby,createFamily,acceptInvite,createInvite,importLocal,saveState,getStatus};
 })();
