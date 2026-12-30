@@ -1,6 +1,7 @@
 (() => {
   const $ = (s, r=document) => r.querySelector(s), $$ = (s,r=document) => [...r.querySelectorAll(s)];
   const STORE="blisko-local-v1";
+  const LOCAL_MODE_KEY="blisko-local-mode-v1";
   const BACKUP_PREFIX="blisko-migration-backup-v1:";
   let cloudStatus={available:false,user:null,familyId:null,role:null,ready:false,error:""};
   const nowLocalInput=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,16)};
@@ -10,8 +11,10 @@
   function windowStartFor(start){const d=new Date(start);if(d.getHours()<19)d.setDate(d.getDate()-1);d.setHours(19,0,0,0);return d.toISOString()}
   const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const emptyState=()=>({profile:{name:"",birthDate:"",nightMorning:"08:00",growthReference:""},settings:{theme:"green"},integrations:{whatsappPhone:"",youtubeUrl:"",spotifyUrl:""},entries:[],timer:null});
-  let state=load(), selectedDate=todayKey(), tab="today", growthMetric="weight", growthMonth=null, toastTimer, youtubePlayerOpen=false,lastInviteCode="",localMode=false;
+  let state=load(), selectedDate=todayKey(), tab="today", growthMetric="weight", growthMonth=null, toastTimer, youtubePlayerOpen=false,lastInviteCode="",localMode=loadLocalMode();
   function load(){try{const raw=JSON.parse(localStorage.getItem(STORE)||"{}"),base=emptyState();return {...base,...raw,profile:{...base.profile,...raw.profile},settings:{...base.settings,...raw.settings},integrations:{...base.integrations,...raw.integrations}}}catch{return emptyState()}}
+  function loadLocalMode(){try{return localStorage.getItem(LOCAL_MODE_KEY)==="1"}catch{return false}}
+  function saveLocalMode(enabled){try{if(enabled)localStorage.setItem(LOCAL_MODE_KEY,"1");else localStorage.removeItem(LOCAL_MODE_KEY)}catch{}}
   function hasUserData(value){return Boolean(value?.entries?.length||value?.profile?.name||value?.profile?.birthDate||["whatsappPhone","youtubeUrl","spotifyUrl"].some(key=>value?.integrations?.[key]))}
   function backupKey(uid){return `${BACKUP_PREFIX}${uid}`}
   function saveUserBackup(uid,value,overwrite=false){if(!uid||!hasUserData(value))return;const key=backupKey(uid);if(overwrite||!localStorage.getItem(key)){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}}
@@ -351,7 +354,7 @@
       if(typeof remoteIntegrations[key]==="string")integrations[key]=remoteIntegrations[key];
       else if(typeof state.integrations?.[key]==="string")integrations[key]=state.integrations[key];
     }
-    state={...state,profile:{name:typeof remoteProfile.name==="string"?remoteProfile.name:"",birthDate:typeof remoteProfile.birthDate==="string"?remoteProfile.birthDate:"",nightMorning:typeof remoteProfile.nightMorning==="string"&&remoteProfile.nightMorning?remoteProfile.nightMorning:"08:00",growthReference:["girls","boys"].includes(remoteProfile.growthReference)?remoteProfile.growthReference:""},integrations,entries:remote.entries||[],timer:null};
+    state={...state,profile:{name:typeof remoteProfile.name==="string"?remoteProfile.name:"",birthDate:typeof remoteProfile.birthDate==="string"?remoteProfile.birthDate:"",nightMorning:typeof remoteProfile.nightMorning==="string"&&remoteProfile.nightMorning?remoteProfile.nightMorning:"08:00",growthReference:["girls","boys"].includes(remoteProfile.growthReference)?remoteProfile.growthReference:""},integrations,entries:remote.entries||[],timer:state.timer};
     save();render();
   }
   function cloudStatusChanged(status){
@@ -394,7 +397,7 @@
       if(action==="sign-out"){
         saveUserBackup(s.user.uid,state,true);
         await cloud.signOut();
-        localMode=false;
+        localMode=false;saveLocalMode(false);
         state=emptyState();localStorage.removeItem(STORE);save(false);render();
         notify("Wylogowano. Kopia lokalnych danych została zachowana na tym urządzeniu.");
       }
@@ -411,7 +414,7 @@
           if(data.password.length<8)throw new Error("Hasło musi mieć co najmniej 8 znaków.");
           await cloud.signUp(data.email,data.password);notify("Utworzono konto.");
         }else{await cloud.signIn(data.email,data.password);notify("Zalogowano.");}
-        localMode=false;render();
+        localMode=false;saveLocalMode(false);render();
       }catch(error){notify(error.message||"Nie udało się zalogować.")}
       return true;
     }
@@ -463,7 +466,7 @@
   document.addEventListener("click",ev=>{
     const tabBtn=ev.target.closest("[data-tab]");if(tabBtn){changeTab(tabBtn.dataset.tab);return}
     const link=ev.target.closest("[data-tab-link]");if(link){changeTab(link.dataset.tabLink);return}
-    const local=ev.target.closest("[data-access-action='local']");if(local){localMode=true;render();return}
+    const local=ev.target.closest("[data-access-action='local']");if(local){localMode=true;saveLocalMode(true);render();return}
     const cloud=ev.target.closest("[data-cloud-action]");if(cloud){handleCloudAction(cloud.dataset.cloudAction);return}
     const spotify=ev.target.closest("[data-spotify-open]");if(spotify){const url=spotify.dataset.spotifyOpen;if(window.OliLifeUpdater?.openSpotify)window.OliLifeUpdater.openSpotify(url);else window.open(url,"_blank","noopener");return}
     const theme=ev.target.closest("[data-theme-choice]");if(theme){const value=theme.dataset.themeChoice;if(["white","green","blue","black"].includes(value)){state.settings={...state.settings,theme:value};applyTheme();persistRender()}return}
