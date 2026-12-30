@@ -409,11 +409,11 @@
     if(spotify){try{spotifyMedia=BabyCore.parseSpotifyUrl(spotify)}catch(e){spotifyError=e.message}}
     return `${header("POŁĄCZENIE","WhatsApp i kołysanki","Skróty do zewnętrznych aplikacji — nie jest to niania elektroniczna.")}<div class="notice"><strong>WhatsApp działa osobno</strong>OliLife nie przejmuje ani nie słyszy rozmowy. Otwórz czat, a następnie ręcznie rozpocznij lub odbierz połączenie w WhatsApp. Nie ma automatycznego odbierania, sterowania mikrofonem z OliLife ani alarmu przy zerwaniu połączenia. Nie polegaj na tym jako jedynym monitorze dziecka.</div>
       <section class="card"><div class="section-title" style="margin-top:0"><h2>Połączenie z drugim rodzicem</h2><span class="chip">WhatsApp</span></div>
-      <form id="connections-form"><div class="field"><label for="whatsapp-phone">Numer WhatsApp drugiego rodzica z numerem kraju</label><input id="whatsapp-phone" name="whatsappPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+48 500 000 000" value="${esc(phone?`+${phone}`:"")}"></div>
+      <form id="connections-form"><div class="field"><label for="whatsapp-phone">Numer WhatsApp drugiego rodzica (tylko w tym telefonie)</label><input id="whatsapp-phone" name="whatsappPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+48 500 000 000" value="${esc(phone?`+${phone}`:"")}"></div>
       <div class="field"><label for="youtube-url">Link do filmu lub playlisty YouTube (opcjonalnie)</label><input id="youtube-url" name="youtubeUrl" type="url" inputmode="url" placeholder="https://www.youtube.com/playlist?list=…" value="${esc(youtube)}"></div>
       <div class="field"><label for="spotify-url">Link do utworu lub playlisty Spotify (opcjonalnie)</label><input id="spotify-url" name="spotifyUrl" type="url" inputmode="url" placeholder="https://open.spotify.com/playlist/…" value="${esc(spotify)}"></div>
       <button class="primary" type="submit">Zapisz skróty</button></form>
-      <p class="muted" style="font-size:12px;line-height:1.55">Numer i linki są zapisywane lokalnie, a po połączeniu z rodziną również w profilu rodziny — dzięki temu nie znikają po ponownym uruchomieniu i są dostępne na urządzeniach rodziców. Wpisz numer z kodem kraju, np. +48 dla Polski.</p>
+      <p class="muted" style="font-size:12px;line-height:1.55">Numer zapamiętuje tylko ten telefon — każde z Was wpisuje u siebie numer drugiej osoby, z kodem kraju, np. +48. Linki YouTube i Spotify są wspólne dla rodziny.</p>
       ${phone?`<a class="secondary small-button" style="display:inline-block;text-decoration:none;margin-top:8px" href="https://wa.me/${esc(phone)}" target="_blank" rel="noopener noreferrer">Otwórz czat w WhatsApp</a>`:`<div class="empty">Dodaj numer drugiego rodzica, aby pokazać skrót do WhatsApp.</div>`}
       <p class="muted" style="font-size:12px;line-height:1.55">Połączenie głosowe uruchamia się i odbiera ręcznie w WhatsApp. Rozmowa może się rozłączyć; OliLife nie wykrywa tego ani nie wznawia połączenia.</p></section>
       ${renderLibrary()}
@@ -604,7 +604,11 @@
           if(data.password!==data.confirmPassword)throw new Error("Hasła nie są takie same.");
           if(data.password.length<8)throw new Error("Hasło musi mieć co najmniej 8 znaków.");
           await cloud.signUp(data.email,data.password);notify("Utworzono konto.");
-        }else{await cloud.signIn(data.email,data.password);notify("Zalogowano.");}
+        }else{
+          const user=await cloud.signIn(data.email,data.password);notify("Zalogowano.");
+          // The number lives only on this phone, so bring it back after signing out and in again.
+          if(!state.integrations.whatsappPhone)try{const phone=JSON.parse(localStorage.getItem(backupKey(user.uid)))?.integrations?.whatsappPhone;if(phone){state.integrations={...state.integrations,whatsappPhone:BabyCore.normalizePhone(phone)};save(false)}}catch{}
+        }
         localMode=false;saveLocalMode(false);render();
       }catch(error){notify(error.message||"Nie udało się zalogować.")}
       return true;

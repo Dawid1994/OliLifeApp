@@ -34,7 +34,7 @@ Przed publikacją na GitHub Pages dodaj host strony w **Firebase Console → Aut
 
 ## Prywatność i ograniczenia
 
-Dziennik jest zapisywany lokalnie i — po połączeniu z rodziną — także w Firestore. Numer WhatsApp oraz linki YouTube i Spotify z zakładki „Połącz” są zapisywane lokalnie, a po połączeniu z rodziną również w profilu rodziny, dzięki czemu są dostępne po ponownym uruchomieniu i na urządzeniach rodziców. Otwierając zewnętrzne usługi, łączysz się bezpośrednio z nimi. Zabezpiecz telefon blokadą ekranu; wylogowanie usuwa aktywny widok danych z aplikacji na tym urządzeniu, ale lokalna kopia migracyjna może pozostać w jego pamięci.
+Dziennik jest zapisywany lokalnie i — po połączeniu z rodziną — także w Firestore. Numer WhatsApp z zakładki „Połącz” jest zapisywany osobno na każdym telefonie i nie jest synchronizowany: każdy rodzic wpisuje numer drugiego. Linki YouTube i Spotify są zapisywane lokalnie, a po połączeniu z rodziną również w profilu rodziny. Otwierając zewnętrzne usługi, łączysz się bezpośrednio z nimi. Zabezpiecz telefon blokadą ekranu; wylogowanie usuwa aktywny widok danych z aplikacji na tym urządzeniu, ale lokalna kopia migracyjna może pozostać w jego pamięci.
 
 Zakładka „Połącz” otwiera czat WhatsApp — połączenie głosowe trzeba ręcznie rozpocząć lub odebrać w WhatsApp. Link YouTube lub Spotify otwiera daną usługę; YouTube można też odtworzyć w osadzonym odtwarzaczu; OliLife nie przyjmuje danych logowania do tych usług. Spotify obsługuje odtwarzanie we własnej aplikacji; dostępne funkcje zależą od planu Spotify. Aplikacja nie jest nianią elektroniczną.
 

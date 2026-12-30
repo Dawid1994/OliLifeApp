@@ -1,9 +1,10 @@
 (() => {
   const clone = value => JSON.parse(JSON.stringify(value));
   const emptyProfile = () => ({name:"",birthDate:"",nightMorning:"08:00",growthReference:""});
-  const emptyIntegrations = () => ({whatsappPhone:"",youtubeUrl:"",spotifyUrl:""});
+  // The WhatsApp number is not shared: each parent stores the other one's number on their own phone.
+  const emptyIntegrations = () => ({youtubeUrl:"",spotifyUrl:""});
   const profileFields = ["name","birthDate","nightMorning","growthReference"];
-  const integrationFields = ["whatsappPhone","youtubeUrl","spotifyUrl"];
+  const integrationFields = ["youtubeUrl","spotifyUrl"];
   function normalizedProfile(source){
     const out={...emptyProfile(),...emptyIntegrations()};
     if(!source||typeof source!=="object")return out;
