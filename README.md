@@ -42,6 +42,8 @@ Zakładka „Połącz” otwiera czat WhatsApp — połączenie głosowe trzeba 
 
 „Latarka” (tylko APK Android) włącza lampę telefonu. Regulacja jasności wymaga Androida 13+ i telefonu, który ją udostępnia. Podczas rozmowy wideo system może zablokować latarkę.
 
+Temperatura w pokoju (tylko APK) pochodzi z Home Assistant: aplikacja odczytuje jeden wybrany czujnik przez REST API. Adres i token są zapisane wyłącznie w telefonie; nie trafiają do Firebase, kopii danych ani repozytorium. Nieszyfrowane HTTP jest dozwolone tylko dla adresów w sieci domowej.
+
 Prywatna biblioteka „Nasze kołysanki” przechowuje pliki audio w Firestore rodziny (`families/{id}/lullabies`, części po 900 000 B). Dostęp mają tylko członkowie rodziny. Limity w aplikacji: 60 MB na plik i 500 MB łącznie.
 
 „Zdrowie” zawiera zapisy leków i temperatury, wizyty z przypomnieniami (powiadomienia tylko w APK, planowane osobno na każdym telefonie) oraz raport dla pediatry drukowany do PDF. Aplikacja nie wylicza dawek ani odstępów między lekami.

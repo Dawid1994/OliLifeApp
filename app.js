@@ -12,7 +12,7 @@
   const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const emptyState=()=>({profile:{name:"",birthDate:"",nightMorning:"08:00",growthReference:""},settings:{theme:"green"},integrations:{whatsappPhone:"",youtubeUrl:"",spotifyUrl:""},entries:[],timer:null});
   let state=load(), selectedDate=todayKey(), tab="today", growthMetric="weight", growthMonth=null, toastTimer, youtubePlayerOpen=false,lastInviteCode="",localMode=loadLocalMode();
-  let nightOpen=false,historyDays=14,library=[],libraryBusy="",sentReminders=null;
+  let nightOpen=false,historyDays=14,library=[],libraryBusy="",sentReminders=null,homeKey="",homeAsked=0;
   const ERASED_KEY="olilife-before-erase-v1";
   function load(){try{const raw=JSON.parse(localStorage.getItem(STORE)||"{}"),base=emptyState();return {...base,...raw,profile:{...base.profile,...raw.profile},settings:{...base.settings,...raw.settings},integrations:{...base.integrations,...raw.integrations}}}catch{return emptyState()}}
   function loadLocalMode(){try{return localStorage.getItem(LOCAL_MODE_KEY)==="1"}catch{return false}}
@@ -268,7 +268,33 @@
     const info=BabyCore.sinceInfo(state.entries,state.timer),names={nap:"drzemka trwa",night:"śpi",awake:"nie śpi"};
     return [{key:"feed",label:"od karmienia",at:info.feed},{key:"sleep",label:info.sleep?names[info.sleep.state]:"od snu",at:info.sleep?.at??null}];
   }
-  function renderSince(){return `<section class="card since-card"><div class="since-grid">${sinceRows().map(r=>`<div class="summary-cell"><strong data-since="${r.key}">${r.at===null?"—":agoLabel(r.at)}</strong><span>${r.label}</span></div>`).join("")}</div><button class="primary night-open" data-action="night-mode">☾ Tryb nocny</button></section>`}
+  function homeState(){try{return JSON.parse(window.OliLifeHome.getState())}catch{return null}}
+  // Shows a reading only while it is current; an old number must not look like the present one.
+  function roomReading(s=homeState()){
+    if(!s?.entity)return null;
+    const fresh=s.value!==""&&Date.now()-s.fetchedAt<5*60000,old=fresh&&s.reportedAt>0&&Date.now()-s.reportedAt>3*3600000;
+    return {label:s.label||"pokój",text:fresh?`${Number(s.value).toLocaleString("pl-PL",{maximumFractionDigits:1})} ${s.unit}`:"—",note:old?`Czujnik nie przysłał nowego odczytu od ${agoLabel(s.reportedAt)}.`:fresh?"":s.error||"Odczytuję temperaturę…"};
+  }
+  function renderRoom(){const r=roomReading();return r?`<div class="summary-cell" style="margin-top:10px"><strong id="room-value">${esc(r.text)}</strong><span>${esc(r.label)}<span id="room-note">${r.note?` · ${esc(r.note)}`:""}</span></span></div>`:""}
+  function refreshHome(){
+    const bridge=window.OliLifeHome;if(!bridge)return;
+    if(!document.hidden&&(nightOpen||tab==="today")&&Date.now()-homeAsked>60000){homeAsked=Date.now();bridge.refresh()}
+    const s=homeState(),value=$("#room-value"),r=roomReading(s);
+    if(value&&r){const note=r.note?` · ${r.note}`:"";if(value.textContent!==r.text)value.textContent=r.text;if($("#room-note").textContent!==note)$("#room-note").textContent=note}
+    const key=JSON.stringify([s?.entity,s?.busy,s?.error,s?.sensors?.length]);if(key!==homeKey){homeKey=key;if(tab==="settings")softRender()}
+  }
+  function renderHome(){
+    const head=`<div class="settings-item"><h3>Temperatura w pokoju</h3>`,s=homeState();
+    if(!window.OliLifeHome||!s)return `${head}<p>Odczyt z Home Assistant działa w aplikacji OliLife na Androida (wersja 1.2.9 lub nowsza).</p></div>`;
+    const error=s.error?`<div class="notice" style="margin-top:10px" role="status">${esc(s.error)}</div>`:"";
+    if(s.sensors.length){
+      const guess=s.sensors.find(x=>/sypialn|dzieci/i.test(`${x.name} ${x.id}`))?.id;
+      return `${head}<p>Połączono. Wybierz czujnik.</p><div class="field"><label for="home-sensor">Czujnik</label><select id="home-sensor">${s.sensors.map(x=>`<option value="${esc(x.id)}" ${x.id===guess?"selected":""}>${esc(x.name)} (${esc(x.state)})</option>`).join("")}</select></div><div class="field"><label for="home-label">Nazwa w OliLife</label><input id="home-label" type="text" maxlength="30" value="${guess&&/sypialn/i.test(guess)?"sypialnia":"pokój"}"></div><button class="primary small-button" data-action="home-choose">Zapisz czujnik</button>${error}</div>`;
+    }
+    if(s.entity){const r=roomReading(s);return `${head}<p>${esc(r.label)}: <strong>${esc(r.text)}</strong>${r.note?` · ${esc(r.note)}`:""}</p><div class="button-row"><button class="secondary small-button" data-action="home-change" ${s.busy?"disabled":""}>Zmień czujnik</button><button class="secondary small-button" data-action="home-disconnect">Odłącz</button></div></div>`}
+    return `${head}<p>Pokaże temperaturę z Home Assistant na ekranie „Dziś” i w trybie nocnym. Działa, gdy telefon ma połączenie z Home Assistant, zwykle w domowym Wi‑Fi.</p><form id="home-form"><div class="field"><label for="home-url">Adres Home Assistant</label><input id="home-url" name="url" type="text" inputmode="url" autocapitalize="off" autocomplete="off" placeholder="http://192.168.1.10:8123" required value="${esc(s.url)}"></div><div class="field"><label for="home-token">Token dostępu</label><input id="home-token" name="token" type="password" autocomplete="off" ${s.hasToken?'placeholder="zapisany w telefonie"':"required"}></div><button class="primary small-button" type="submit" ${s.busy?"disabled":""}>${s.busy?"Łączę…":"Połącz"}</button></form><p style="margin-top:8px">Token zostaje tylko w tym telefonie.</p>${error}</div>`;
+  }
+  function renderSince(){return `<section class="card since-card"><div class="since-grid">${sinceRows().map(r=>`<div class="summary-cell"><strong data-since="${r.key}">${r.at===null?"—":agoLabel(r.at)}</strong><span>${r.label}</span></div>`).join("")}</div>${renderRoom()}<button class="primary night-open" data-action="night-mode">☾ Tryb nocny</button></section>`}
   function refreshSince(){
     if($("[data-since]"))for(const r of sinceRows()){const el=$(`[data-since="${r.key}"]`),text=r.at===null?"—":agoLabel(r.at);if(el&&el.textContent!==text)el.textContent=text}
     renderNight();
@@ -295,23 +321,28 @@
   }
   function openNightEntry(){return sorted(state.entries.filter(x=>x.kind==="night"&&!x.end))[0]}
   function nightHtml(){
-    const night=openNightEntry(),sleeping=night&&BabyCore.nightSleepSegments(night).active,lull=lullabyState(),torch=torchState(),rows=sinceRows();
+    const night=openNightEntry(),sleeping=night&&BabyCore.nightSleepSegments(night).active,lull=lullabyState(),torch=torchState(),rows=sinceRows(),room=roomReading();
     const button=(action,icon,text,cls="",id="")=>`<button class="night-button ${cls}" data-action="${action}" ${id?`data-id="${esc(id)}"`:""}><span aria-hidden="true">${icon}</span>${text}</button>`;
-    return `<div class="night-inner"><div class="night-top"><strong>${timeLabel(Date.now())}</strong><button class="night-close" data-action="night-close">Zamknij</button></div>
-      <p class="night-status">${rows.map(r=>`${r.label}: <b>${r.at===null?"—":agoLabel(r.at)}</b>`).join("<br>")}</p><div class="night-grid">
+    return `<div class="night-top"><strong>${timeLabel(Date.now())}</strong><button class="night-close" data-action="night-close">Zamknij</button></div>
+      <p class="night-status">${rows.map(r=>`${r.label}: <b>${r.at===null?"—":agoLabel(r.at)}</b>`).join("<br>")}${room?`<br>${esc(room.label)}: <b>${esc(room.text)}</b>`:""}</p><div class="night-grid">
       ${night?sleeping?button("night-wake","☀","Pobudka","",night.id):button("night-resleep","☾","Znów śpi","",night.id):button("night-start-now","☾","Zaczyna noc")}
       ${night?button("night-feed","🍼","Karmienie","",night.id):button("bottle","🍼","Butelka")}
       ${lull?lull.name?button("lullaby-toggle","♪",lull.playing?"Zatrzymaj kołysankę":"Włącz kołysankę",lull.playing?"on":""):button("night-lullaby","♪","Wybierz kołysankę"):""}
       ${torch?.available?button("torch-toggle","✦",torch.on?"Wyłącz latarkę":"Włącz latarkę",torch.on?"on":""):""}
       ${night?button("night-end","⌂","Koniec nocy","wide",night.id):""}</div>
-      <p class="night-note" role="status">${esc([lull?.error,torch?.error].filter(Boolean).join(" ")||(night?"Pomyłkę poprawisz na osi dnia.":""))}</p></div>`;
+      <p class="night-note" role="status">${esc([lull?.error,torch?.error,room?.note].filter(Boolean).join(" ")||(night?"Pomyłkę poprawisz na osi dnia.":""))}</p>`;
   }
   function renderNight(){
     const root=$("#night-root");if(!root)return;
     root.hidden=!nightOpen;if(!nightOpen){root.innerHTML="";root.dataset.html="";return}
-    const html=nightHtml();if(root.dataset.html!==html){root.dataset.html=html;root.innerHTML=html}
+    // The slider stays outside the redrawn part, so a refresh cannot interrupt dragging it.
+    if(!$("#night-content"))root.innerHTML=`<div class="night-inner"><div id="night-content"></div>${window.OliLifeDevice?.setBrightness?`<label class="night-light">Jasność ekranu<input id="night-brightness" type="range" min="1" max="100" value="${nightLevel()}"></label>`:""}</div>`;
+    const html=nightHtml();if(root.dataset.html!==html){root.dataset.html=html;$("#night-content").innerHTML=html}
   }
-  function setNight(open){nightOpen=open;document.body.classList.toggle("night-on",open);window.OliLifeDevice?.setNight?.(open);render()}
+  function nightLevel(){const level=Number(state.settings.nightBrightness);return level>=1&&level<=100?level:14}
+  // Squared, because the eye notices small steps mostly at the dark end.
+  function applyNightLevel(){window.OliLifeDevice?.setBrightness?.(nightOpen?(nightLevel()/100)**2:-1)}
+  function setNight(open){nightOpen=open;document.body.classList.toggle("night-on",open);applyNightLevel();render();refreshHome()}
   function sizeLabel(bytes){return `${Math.max(1,Math.round((Number(bytes)||0)/1048576))} MB`}
   function renderLibrary(){
     const head=`<section class="card"><div class="section-title" style="margin-top:0"><h2>Nasze kołysanki</h2><span class="chip">tylko dla rodziny</span></div>`;
@@ -368,6 +399,7 @@
   function renderSettings(){return `${header("USTAWIENIA","Więcej","Profil, wygląd, konto, prywatność i kopia danych.")}<section class="card"><div class="settings-item"><h3>Profil dziecka</h3><p>${state.profile.name?`${esc(state.profile.name)} · ${esc(state.profile.birthDate||"brak daty urodzenia")}`:"Uzupełnij imię i datę urodzenia."}</p><button class="secondary small-button" data-action="profile">Edytuj profil</button></div>
     <div class="settings-item"><h3>Kolor motywu</h3><p>Motyw zapisuje się tylko na tym urządzeniu.</p><div class="theme-grid">${[["white","Biały"],["green","Zielony"],["blue","Niebieski"],["black","Czarny"]].map(([value,label])=>`<button class="secondary theme-choice ${state.settings.theme===value?"active":""}" type="button" data-theme-choice="${value}" aria-pressed="${state.settings.theme===value}">${label}</button>`).join("")}</div></div>
     ${renderCloudPanel()}
+    ${renderHome()}
     <div class="settings-item"><h3>Eksport i import</h3><p>Eksportuj kopię JSON albo przywróć dane z wcześniej zapisanego pliku.</p><div class="button-row"><button class="secondary small-button" data-action="export">Pobierz kopię</button><button class="secondary small-button" data-action="import">Importuj kopię</button></div><input id="import-file" type="file" accept="application/json,.json" hidden></div>
     <div class="settings-item"><h3>Usuń dane</h3><p>${cloudStatus.familyId?"Usunie wpisy i profil wspólnej rodziny ze wszystkich urządzeń. Kopia zostanie tylko na tym telefonie.":"Usunie profil i wpisy z dziennika. Kopia zostanie na tym telefonie."}</p><button class="danger small-button" data-action="erase">${cloudStatus.familyId?"Usuń wspólne dane":"Usuń dane lokalne"}</button>${localStorage.getItem(ERASED_KEY)?`<button class="secondary small-button" data-action="restore-erased" style="margin-left:8px">Przywróć usunięte</button>`:""}</div>
     <div class="settings-item"><h3>Prywatność i offline</h3><p>Dane rodzinne są dostępne tylko zalogowanym członkom rodziny. Aplikacja przechowuje lokalną kopię na urządzeniu i synchronizuje ją przez internet; poza domową siecią Wi‑Fi działa przez dowolne połączenie internetowe, np. dane komórkowe. Nie jest to szyfrowanie end-to-end — zabezpiecz telefon blokadą ekranu i nie udostępniaj kodu zaproszenia publicznie.</p></div></section>`}
@@ -650,6 +682,9 @@
   }
   function handleAction(action,id){
     if(action.startsWith("library-"))return libraryAction(action,id);
+    if(action==="home-choose"){const id=$("#home-sensor").value,label=$("#home-label").value.trim()||"pokój";window.OliLifeHome.choose(id,label.slice(0,30));homeAsked=Date.now();render();notify("Zapisano czujnik.");return}
+    if(action==="home-change"){const s=homeState();window.OliLifeHome.connect(s.url,"");return}
+    if(action==="home-disconnect"){if(confirm("Odłączyć Home Assistant i usunąć token z tego telefonu?")){window.OliLifeHome.disconnect();render()}return}
     if(action==="night-mode")return setNight(true);
     if(action==="night-close")return setNight(false);
     if(action==="night-lullaby"){setNight(false);changeTab("connections");return}
@@ -700,12 +735,13 @@
     const metric=ev.target.closest("[data-metric]");if(metric){growthMetric=metric.dataset.metric;render();return}
     if(ev.target.closest("[data-close-modal]")||ev.target.matches("[data-close-overlay]"))$("#modal-root").innerHTML="";
   });
-  document.addEventListener("change",ev=>{if(ev.target.id==="day-picker"){selectedDate=ev.target.value||todayKey();render();return}if(ev.target.id==="who-month-slider"){growthMonth=Number(ev.target.value);render()}});
-  document.addEventListener("input",ev=>{if(ev.target.id==="lullaby-volume")window.OliLifeLullaby?.setVolume(Number(ev.target.value));if(ev.target.id==="torch-level"){window.OliLifeTorch?.setLevel(Number(ev.target.value));$("#torch-level-label").textContent=`${ev.target.value} z ${ev.target.max}`}});
-  setInterval(()=>{refreshLullaby();refreshTorch();refreshSince()},1000);
+  document.addEventListener("change",ev=>{if(ev.target.id==="night-brightness"){save(false);return}if(ev.target.id==="day-picker"){selectedDate=ev.target.value||todayKey();render();return}if(ev.target.id==="who-month-slider"){growthMonth=Number(ev.target.value);render()}});
+  document.addEventListener("input",ev=>{if(ev.target.id==="night-brightness"){state.settings={...state.settings,nightBrightness:Number(ev.target.value)};applyNightLevel()}if(ev.target.id==="lullaby-volume")window.OliLifeLullaby?.setVolume(Number(ev.target.value));if(ev.target.id==="torch-level"){window.OliLifeTorch?.setLevel(Number(ev.target.value));$("#torch-level-label").textContent=`${ev.target.value} z ${ev.target.max}`}});
+  setInterval(()=>{refreshLullaby();refreshTorch();refreshHome();refreshSince()},1000);
   document.addEventListener("change",ev=>{const file=ev.target.id==="library-file"&&ev.target.files?.[0];if(file)libraryTask("Dodawanie",async progress=>{await window.OliCloud.uploadLullaby(file,library,progress);return "Dodano kołysankę do biblioteki."})});
   document.addEventListener("submit",async ev=>{
     ev.preventDefault();
+    if(ev.target.id==="home-form"){const data=new FormData(ev.target);window.OliLifeHome?.connect(String(data.get("url")),String(data.get("token")));refreshHome();return}
     if(await handleCloudForm(ev))return;
     if(ev.target.id!=="connections-form")return;
     const values=Object.fromEntries(new FormData(ev.target).entries());
