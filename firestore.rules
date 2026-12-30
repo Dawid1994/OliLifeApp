@@ -64,6 +64,18 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
+      // Nap stopwatch shown on every phone in the family.
+      match /shared/timer {
+        allow create, update: if isMember(familyId) &&
+          request.resource.data.keys().hasOnly(['active', 'startedAt', 'segmentStarted', 'accumulated', 'running']) &&
+          request.resource.data.active is bool &&
+          (request.resource.data.active == false || (
+            request.resource.data.startedAt is string &&
+            request.resource.data.startedAt.size() <= 40 &&
+            request.resource.data.accumulated is number &&
+            request.resource.data.running is bool));
+      }
+
       match /shared/{documentId} {
         // growthReference is an optional UI choice for the WHO chart;
         // WhatsApp number and external links are optional shared shortcuts.
@@ -99,11 +111,42 @@ service cloud.firestore {
           request.resource.data.keys().hasOnly([
             'id', 'kind', 'type', 'time', 'start', 'end', 'measuredAt',
             'windowStart', 'events', 'durationMs', 'amount', 'name',
-            'note', 'consistency', 'weight', 'height'
+            'note', 'consistency', 'weight', 'height',
+            'dose', 'by', 'temperature', 'remindMinutes', 'done'
           ]) &&
           request.resource.data.id == entryId &&
-          request.resource.data.kind in ['feed', 'water', 'poop', 'nap', 'measurement', 'night'];
+          request.resource.data.kind in ['feed', 'water', 'poop', 'nap', 'measurement', 'night', 'medicine', 'temperature', 'reminder'];
         allow delete: if isMember(familyId);
+      }
+
+      // Private lullaby files, split into chunks. Never readable outside the family.
+      match /lullabies/{lullabyId} {
+        allow get, list, delete: if isMember(familyId);
+        allow create: if isMember(familyId) &&
+          request.resource.data.keys().hasOnly(['name', 'size', 'chunks', 'complete', 'createdBy', 'createdAt']) &&
+          request.resource.data.name is string &&
+          request.resource.data.name.size() <= 120 &&
+          request.resource.data.size is int &&
+          request.resource.data.size > 0 &&
+          request.resource.data.size <= 62914560 &&
+          request.resource.data.chunks is int &&
+          request.resource.data.chunks > 0 &&
+          request.resource.data.chunks <= 70 &&
+          request.resource.data.complete == false &&
+          request.resource.data.createdBy == request.auth.uid;
+        allow update: if isMember(familyId) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['complete']) &&
+          request.resource.data.complete == true;
+
+        match /chunks/{index} {
+          allow get, delete: if isMember(familyId);
+          allow list: if false;
+          allow create, update: if isMember(familyId) &&
+            index.matches('^[0-9]{1,2}$') &&
+            request.resource.data.keys().hasOnly(['data']) &&
+            request.resource.data.data is bytes &&
+            request.resource.data.data.size() <= 900000;
+        }
       }
 
       match /migrations/{uid} {

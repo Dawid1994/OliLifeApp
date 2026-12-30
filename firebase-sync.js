@@ -16,8 +16,8 @@
     return out;
   }
   const status = {available:false,user:null,familyId:null,role:null,familyLookup:false,ready:false,error:"",persistence:"pending"};
-  let auth=null, db=null, callbacks={}, stopProfile=null, stopEntries=null;
-  let lastSnapshot=null, generation=0, writeQueue=Promise.resolve();
+  let auth=null, db=null, callbacks={}, stopProfile=null, stopEntries=null, stopTimer=null, stopLibrary=null;
+  let lastSnapshot=null, generation=0;
 
   function emitStatus(){callbacks.onStatus?.({...status})}
   function cleanError(error){
@@ -32,22 +32,30 @@
       "too-many-requests":"Za dużo prób. Spróbuj ponownie później.",
       "network-request-failed":"Brak połączenia z internetem.",
       "permission-denied":"Brak dostępu. Sprawdź logowanie i wdrożone reguły Firestore.",
+      "not-found":"Ten wpis został już usunięty na drugim telefonie.",
+      "resource-exhausted":"Wykorzystano dzienny lub całkowity limit Firebase. Spróbuj później.",
       "unavailable":"Firebase jest chwilowo niedostępny. Zapis lokalny nadal działa."
     };
     return messages[code]||error?.message||"Nie udało się połączyć z Firebase.";
   }
   function clearFamilyListeners(){
     generation++;
-    stopProfile?.();stopEntries?.();stopProfile=null;stopEntries=null;
+    stopProfile?.();stopEntries?.();stopTimer?.();stopLibrary?.();stopProfile=null;stopEntries=null;stopTimer=null;stopLibrary=null;
+    callbacks.onLibrary?.([]);
     lastSnapshot=null;status.familyId=null;status.ready=false;
   }
   function docPath(familyId){return db.collection("families").doc(familyId)}
-  function emitRemote(profile,integrations,entries,expectedGeneration){
+  function normalizedTimer(source){
+    if(!source||source.active===false||typeof source.startedAt!=="string")return null;
+    return {startedAt:source.startedAt,segmentStarted:typeof source.segmentStarted==="number"?source.segmentStarted:null,accumulated:Number(source.accumulated)||0,running:source.running===true};
+  }
+  // timer is undefined when the family has never shared one; the device then keeps its own.
+  function emitRemote(profile,integrations,entries,timer,expectedGeneration){
     if(expectedGeneration!==generation)return;
     const normalized=normalizedProfile(profile),remoteIntegrations={};
     for(const key of integrationFields)remoteIntegrations[key]=typeof integrations?.[key]==="string"?integrations[key]:null;
-    const snapshot={profile:normalized,integrations:remoteIntegrations,entries:entries||[]};
-    lastSnapshot=clone({profile:normalized,entries:entries||[]});
+    const snapshot={profile:normalized,integrations:remoteIntegrations,entries:entries||[],timer};
+    lastSnapshot=clone({profile:normalized,entries:entries||[],timer:timer??null});
     status.ready=true;status.error="";
     emitStatus();
     callbacks.onState?.(snapshot);
@@ -56,8 +64,8 @@
     clearFamilyListeners();
     const currentGeneration=generation;
     status.familyId=familyId;status.ready=false;emitStatus();
-    let profile=emptyProfile(),integrations={},entries=[],profileReady=false,entriesReady=false;
-    const publish=()=>{if(profileReady&&entriesReady)emitRemote(profile,integrations,entries,currentGeneration)};
+    let profile=emptyProfile(),integrations={},entries=[],timer,profileReady=false,entriesReady=false,timerReady=false;
+    const publish=()=>{if(profileReady&&entriesReady&&timerReady)emitRemote(profile,integrations,entries,timer,currentGeneration)};
     stopProfile=docPath(familyId).collection("shared").doc("profile").onSnapshot(
       snapshot=>{
         const data=snapshot.exists?snapshot.data():{};
@@ -72,6 +80,14 @@
         entries=snapshot.docs.map(doc=>({...doc.data(),id:doc.id})).filter(entry=>entry.deleted!==true);
         entriesReady=true;publish();
       },
+      error=>{status.error=cleanError(error);emitStatus()}
+    );
+    stopTimer=docPath(familyId).collection("shared").doc("timer").onSnapshot(
+      snapshot=>{timer=snapshot.exists?normalizedTimer(snapshot.data()):undefined;timerReady=true;publish()},
+      error=>{timerReady=true;status.error=cleanError(error);publish();emitStatus()}
+    );
+    stopLibrary=docPath(familyId).collection("lullabies").onSnapshot(
+      snapshot=>{if(currentGeneration===generation)callbacks.onLibrary?.(snapshot.docs.map(doc=>({...doc.data(),id:doc.id})))},
       error=>{status.error=cleanError(error);emitStatus()}
     );
   }
@@ -121,6 +137,7 @@
     return result.user;
   }
   async function signOut(){await auth.signOut()}
+  async function resetPassword(email){auth.languageCode="pl";await auth.sendPasswordResetEmail(email.trim())}
   async function createFamily(snapshot,includeLocal){
     if(!status.user)throw new Error("Najpierw zaloguj się.");
     if(status.familyId)throw new Error("To konto jest już połączone z rodziną.");
@@ -214,35 +231,105 @@
     });
   }
   function same(a,b){return JSON.stringify(a)===JSON.stringify(b)}
+  const eventKey=event=>`${event.type}|${event.at}`;
+  // Sends only the changed fields. Night events are added and removed one by one, so both
+  // parents can record something at the same time without overwriting each other.
+  function updateEntry(ref,before,after){
+    const field=firebase.firestore.FieldValue,patch={},batch=db.batch();let added=[],removed=[];
+    for(const key of new Set([...Object.keys(before),...Object.keys(after)])){
+      if(key==="id"||key==="deleted"||same(before[key],after[key]))continue;
+      if(key==="events"&&Array.isArray(before.events)&&Array.isArray(after.events)){
+        const oldKeys=new Set(before.events.map(eventKey)),newKeys=new Set(after.events.map(eventKey));
+        added=after.events.filter(event=>!oldKeys.has(eventKey(event)));
+        removed=before.events.filter(event=>!newKeys.has(eventKey(event)));
+      }else patch[key]=after[key]===undefined?field.delete():after[key];
+    }
+    if(removed.length)patch.events=field.arrayRemove(...removed);
+    else if(added.length)patch.events=field.arrayUnion(...added);
+    if(!Object.keys(patch).length)return null;
+    batch.update(ref,patch);
+    if(removed.length&&added.length)batch.update(ref,{events:field.arrayUnion(...added)});
+    return batch.commit();
+  }
   function saveState(state){
     if(!status.ready||!status.familyId||!lastSnapshot)return;
-    const current={profile:profileFromState(state),entries:state.entries||[]};
-    const previous=lastSnapshot;
+    const current={profile:profileFromState(state),entries:state.entries||[],timer:normalizedTimer(state.timer)};
+    const previous=lastSnapshot,changedTimer=!same(current.timer,previous.timer);
     const changedProfile=!same(current.profile,previous.profile);
     const before=new Map(previous.entries.map(entry=>[entry.id,entry]));
     const after=new Map(current.entries.map(entry=>[entry.id,entry]));
-    const changed=[...after.values()].filter(entry=>!before.has(entry.id)||!same(entry,before.get(entry.id)));
+    const created=[...after.values()].filter(entry=>!before.has(entry.id));
+    const changed=[...after.values()].filter(entry=>before.has(entry.id)&&!same(entry,before.get(entry.id)));
     const removed=[...before.keys()].filter(id=>!after.has(id));
     lastSnapshot=clone(current);
-    if(!changedProfile&&!changed.length&&!removed.length)return;
-    const familyRef=docPath(status.familyId),userId=status.user.uid;
-    writeQueue=writeQueue.then(async()=>{
-      if(changedProfile)await familyRef.collection("shared").doc("profile").set(current.profile);
-      for(let offset=0;offset<changed.length;offset+=400){
-        const batch=db.batch();
-        changed.slice(offset,offset+400).forEach(entry=>{
-          const {deleted,...safeEntry}=entry;
-          batch.set(familyRef.collection("entries").doc(entry.id),safeEntry);
-        });
-        await batch.commit();
-      }
-      for(let offset=0;offset<removed.length;offset+=400){
-        const batch=db.batch();
-        removed.slice(offset,offset+400).forEach(id=>batch.delete(familyRef.collection("entries").doc(id)));
-        await batch.commit();
-      }
-    }).catch(error=>{status.error=cleanError(error);emitStatus()});
+    const familyRef=docPath(status.familyId),entriesRef=familyRef.collection("entries");
+    // Hand every write to Firestore at once. Offline its promise stays pending until the server
+    // answers, so waiting for one write before the next would keep the rest only in memory.
+    const track=promise=>promise?.catch(error=>{status.error=cleanError(error);emitStatus()});
+    if(changedProfile)track(familyRef.collection("shared").doc("profile").set(current.profile));
+    if(changedTimer)track(familyRef.collection("shared").doc("timer").set(current.timer?{active:true,...current.timer}:{active:false}));
+    for(let offset=0;offset<created.length;offset+=400){
+      const batch=db.batch();
+      created.slice(offset,offset+400).forEach(entry=>{const {deleted,...safeEntry}=entry;batch.set(entriesRef.doc(entry.id),safeEntry)});
+      track(batch.commit());
+    }
+    for(const entry of changed)track(updateEntry(entriesRef.doc(entry.id),before.get(entry.id),entry));
+    for(let offset=0;offset<removed.length;offset+=400){
+      const batch=db.batch();
+      removed.slice(offset,offset+400).forEach(id=>batch.delete(entriesRef.doc(id)));
+      track(batch.commit());
+    }
+  }
+
+  // ---- Family lullaby library ----
+  // Files are split into documents below Firestore's 1 MiB limit. Chunks go through the REST API
+  // (same security rules) so that tens of megabytes do not end up in the SDK's offline cache.
+  const CHUNK_BYTES=900000,MAX_FILE_BYTES=60*1024*1024,MAX_LIBRARY_BYTES=500*1024*1024;
+  const REST_ROOT="https://firestore.googleapis.com/v1";
+  function libraryRef(){
+    if(!status.user||!status.familyId||!status.ready)throw new Error("Najpierw połącz konto z rodziną.");
+    return docPath(status.familyId).collection("lullabies");
+  }
+  async function chunkRequest(ref,index,options={}){
+    const url=`${REST_ROOT}/projects/${window.OLILIFE_FIREBASE_CONFIG.projectId}/databases/(default)/documents/${ref.path}/chunks/${index}`;
+    for(let attempt=1;;attempt++){
+      let response=null;
+      try{response=await fetch(url,{...options,headers:{"Content-Type":"application/json",Authorization:`Bearer ${await auth.currentUser.getIdToken()}`}})}catch{}
+      if(response?.ok)return response.json();
+      if(response&&[400,403,404].includes(response.status))throw new Error(response.status===404?"Plik w bibliotece jest niekompletny.":"Firebase odrzucił dostęp do pliku.");
+      if(attempt===4)throw new Error(response?.status===429?"Wykorzystano limit Firebase. Spróbuj później.":"Przerwane połączenie. Spróbuj ponownie.");
+      await new Promise(resolve=>setTimeout(resolve,attempt*1500));
+    }
+  }
+  function toBase64(blob){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(",")[1]);reader.onerror=()=>reject(new Error("Nie udało się odczytać pliku."));reader.readAsDataURL(blob)})}
+  async function uploadLullaby(file,library,onProgress){
+    const collection=libraryRef();
+    if(!/\.(mp3|m4a|aac|ogg|opus|wav)$/i.test(file.name))throw new Error("Wybierz plik audio, np. MP3 lub M4A.");
+    if(!file.size||file.size>MAX_FILE_BYTES)throw new Error("Plik może mieć najwyżej 60 MB.");
+    if(library.reduce((sum,item)=>sum+(Number(item.size)||0),0)+file.size>MAX_LIBRARY_BYTES)throw new Error("Biblioteka może mieć łącznie najwyżej 500 MB. Usuń coś najpierw.");
+    const ref=collection.doc(),chunks=Math.ceil(file.size/CHUNK_BYTES);
+    await ref.set({name:file.name.replace(/\.[^.]+$/,"").slice(0,120)||"Kołysanka",size:file.size,chunks,complete:false,createdBy:status.user.uid,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+    for(let index=0;index<chunks;index++){
+      const bytesValue=await toBase64(file.slice(index*CHUNK_BYTES,(index+1)*CHUNK_BYTES));
+      await chunkRequest(ref,index,{method:"PATCH",body:JSON.stringify({fields:{data:{bytesValue}}})});
+      onProgress?.(index+1,chunks);
+    }
+    await ref.update({complete:true});
+  }
+  async function downloadLullaby(item,onChunk,onProgress){
+    const ref=libraryRef().doc(item.id);
+    for(let index=0;index<item.chunks;index++){
+      const document=await chunkRequest(ref,index);
+      onChunk(document.fields.data.bytesValue);
+      onProgress?.(index+1,item.chunks);
+    }
+  }
+  async function deleteLullaby(item){
+    const ref=libraryRef().doc(item.id),batch=db.batch();
+    for(let index=0;index<item.chunks;index++)batch.delete(ref.collection("chunks").doc(String(index)));
+    batch.delete(ref);
+    await batch.commit();
   }
   function getStatus(){return {...status,online:navigator.onLine}}
-  window.OliCloud={init,signUp,signIn,signOut,createFamily,acceptInvite,createInvite,importLocal,saveState,getStatus};
+  window.OliCloud={init,signUp,signIn,signOut,resetPassword,uploadLullaby,downloadLullaby,deleteLullaby,createFamily,acceptInvite,createInvite,importLocal,saveState,getStatus};
 })();

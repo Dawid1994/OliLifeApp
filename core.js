@@ -40,7 +40,24 @@
     return {type:parts[0],id:parts[1],url:url.href};
   }
   function localDateKey(value){const d=new Date(value);if(!Number.isFinite(d.getTime()))return "";return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
-  const api={durationMs,formatDuration,napDuration,nightSleepSegments,validateNumber,normalizePhone,parseYouTubeUrl,parseSpotifyUrl,localDateKey};
+  // When did the last feeding happen, and since when is the child asleep or awake? Future entries are ignored.
+  function sinceInfo(entries,timer,now=Date.now()){
+    const past=value=>{const t=Date.parse(value);return Number.isFinite(t)&&t<=now?t:null},latest=list=>{const known=list.filter(t=>t!==null);return known.length?Math.max(...known):null};
+    const nights=entries.filter(e=>e.kind==="night"),events=type=>nights.flatMap(n=>(n.events||[]).filter(x=>type.includes(x.type)));
+    const feed=latest([...entries.filter(e=>e.kind==="feed").map(e=>past(e.time)),...events(["feed"]).map(x=>past(x.at))]);
+    let sleep=null;
+    const open=nights.filter(n=>!n.end&&past(n.start)!==null&&now-past(n.start)<86400000).sort((a,b)=>Date.parse(b.start)-Date.parse(a.start))[0];
+    if(timer)sleep={state:"nap",at:past(timer.startedAt)??now};
+    else if(open){
+      const last=(open.events||[]).filter(x=>x.type!=="feed"&&past(x.at)!==null).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))[0];
+      sleep=last?.type==="wake"?{state:"awake",at:past(last.at)}:{state:"night",at:past(last?.at||open.start)};
+    }else{
+      const at=latest(entries.filter(e=>(e.kind==="nap"||e.kind==="night")&&e.end).map(e=>past(e.end)));
+      if(at!==null)sleep={state:"awake",at};
+    }
+    return {feed,sleep};
+  }
+  const api={sinceInfo,durationMs,formatDuration,napDuration,nightSleepSegments,validateNumber,normalizePhone,parseYouTubeUrl,parseSpotifyUrl,localDateKey};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   root.BabyCore=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
