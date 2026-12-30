@@ -65,11 +65,12 @@ service cloud.firestore {
       }
 
       match /shared/{documentId} {
-        // growthReference is an optional UI choice for the WHO chart.
+        // growthReference is an optional UI choice for the WHO chart;
+        // WhatsApp number and external links are optional shared shortcuts.
         allow get, list: if isMember(familyId);
         allow create, update: if isMember(familyId) &&
           documentId == 'profile' &&
-          request.resource.data.keys().hasOnly(['name', 'birthDate', 'nightMorning', 'growthReference']) &&
+          request.resource.data.keys().hasOnly(['name', 'birthDate', 'nightMorning', 'growthReference', 'whatsappPhone', 'youtubeUrl', 'spotifyUrl']) &&
           request.resource.data.name is string &&
           request.resource.data.name.size() <= 100 &&
           request.resource.data.birthDate is string &&
@@ -77,7 +78,18 @@ service cloud.firestore {
           request.resource.data.nightMorning is string &&
           request.resource.data.nightMorning.size() <= 5 &&
           (!request.resource.data.keys().hasAny(['growthReference']) ||
-            request.resource.data.growthReference in ['', 'girls', 'boys']);
+            request.resource.data.growthReference in ['', 'girls', 'boys']) &&
+          (!request.resource.data.keys().hasAny(['whatsappPhone']) ||
+            (request.resource.data.whatsappPhone is string &&
+              request.resource.data.whatsappPhone.size() <= 20 &&
+              (request.resource.data.whatsappPhone == '' ||
+                request.resource.data.whatsappPhone.matches('^[0-9]{8,15}$')))) &&
+          (!request.resource.data.keys().hasAny(['youtubeUrl']) ||
+            (request.resource.data.youtubeUrl is string &&
+              request.resource.data.youtubeUrl.size() <= 500)) &&
+          (!request.resource.data.keys().hasAny(['spotifyUrl']) ||
+            (request.resource.data.spotifyUrl is string &&
+              request.resource.data.spotifyUrl.size() <= 500));
         allow delete: if false;
       }
 

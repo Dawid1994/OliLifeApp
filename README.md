@@ -24,7 +24,7 @@ Wersja Android APK sprawdza GitHub Releases przy uruchomieniu i informuje o nows
 
 - Motyw biały, zielony, niebieski lub czarny wybiera się w **Więcej → Kolor motywu**; ustawienie jest osobne dla każdego urządzenia.
 - Motyw czarny używa neutralnych, ciemnoszarych powierzchni. Logo OliLife ma twarz dziecka z delikatnym mrugnięciem w nagłówku; ta sama twarz jest ikoną na pulpicie Androida (statyczną, bez animacji).
-- Oś dnia i historia pokazują wpisy według czasu, w tym początek i koniec drzemki oraz rozpoczęcie snu nocnego, pobudki, ponowne zaśnięcie, karmienia i koniec snu.
+- Oś dnia i historia pokazują wpisy według czasu, w tym początek i koniec drzemki oraz rozpoczęcie snu nocnego, pobudki, ponowne zaśnięcie, karmienia i koniec snu. Z osi można edytować lub usunąć także koniec drzemki, karmienie nocne, pobudkę, ponowne zaśnięcie i zakończenie snu nocnego.
 - Zakładka **Rozwój** ma suwak wieku 0–60 miesięcy. Siatka WHO dla wybranej krzywej pokazuje medianę i obszar od −2 do +2 SD; własne pomiary są nakładane na wykres, gdy w profilu wpisano datę urodzenia. To odniesienie, nie „należna” waga ani diagnoza.
 - Opis żywienia podaje ogólną częstotliwość posiłków uzupełniających WHO (6–23 mies.) oraz przykładowe ilości do zaoferowania oparte na WHO guidance; są orientacyjne, nie obowiązkowe. Nie wyznacza liczby karmień mlekiem ani indywidualnego jadłospisu.
 
@@ -34,7 +34,7 @@ Przed publikacją na GitHub Pages dodaj host strony w **Firebase Console → Aut
 
 ## Prywatność i ograniczenia
 
-Dziennik jest zapisywany lokalnie i — po połączeniu z rodziną — także w Firestore. Numer WhatsApp oraz linki YouTube i Spotify z zakładki „Połącz” pozostają lokalne. Otwierając zewnętrzne usługi, łączysz się bezpośrednio z nimi. Zabezpiecz telefon blokadą ekranu; wylogowanie usuwa aktywny widok danych z aplikacji na tym urządzeniu, ale lokalna kopia migracyjna może pozostać w jego pamięci.
+Dziennik jest zapisywany lokalnie i — po połączeniu z rodziną — także w Firestore. Numer WhatsApp oraz linki YouTube i Spotify z zakładki „Połącz” są zapisywane lokalnie, a po połączeniu z rodziną również w profilu rodziny, dzięki czemu są dostępne po ponownym uruchomieniu i na urządzeniach rodziców. Otwierając zewnętrzne usługi, łączysz się bezpośrednio z nimi. Zabezpiecz telefon blokadą ekranu; wylogowanie usuwa aktywny widok danych z aplikacji na tym urządzeniu, ale lokalna kopia migracyjna może pozostać w jego pamięci.
 
 Zakładka „Połącz” otwiera czat WhatsApp — połączenie głosowe trzeba ręcznie rozpocząć lub odebrać w WhatsApp. Link YouTube lub Spotify otwiera daną usługę; OliLife nie osadza streamingu ani nie przyjmuje danych logowania. Spotify obsługuje odtwarzanie we własnej aplikacji; dostępne funkcje zależą od planu Spotify. Aplikacja nie jest nianią elektroniczną.
 

@@ -12,7 +12,7 @@
   const emptyState=()=>({profile:{name:"",birthDate:"",nightMorning:"08:00",growthReference:""},settings:{theme:"green"},integrations:{whatsappPhone:"",youtubeUrl:"",spotifyUrl:""},entries:[],timer:null});
   let state=load(), selectedDate=todayKey(), tab="today", growthMetric="weight", growthMonth=null, toastTimer, youtubePlayerOpen=false,lastInviteCode="",localMode=false;
   function load(){try{const raw=JSON.parse(localStorage.getItem(STORE)||"{}"),base=emptyState();return {...base,...raw,profile:{...base.profile,...raw.profile},settings:{...base.settings,...raw.settings},integrations:{...base.integrations,...raw.integrations}}}catch{return emptyState()}}
-  function hasUserData(value){return Boolean(value?.entries?.length||value?.profile?.name||value?.profile?.birthDate)}
+  function hasUserData(value){return Boolean(value?.entries?.length||value?.profile?.name||value?.profile?.birthDate||["whatsappPhone","youtubeUrl","spotifyUrl"].some(key=>value?.integrations?.[key]))}
   function backupKey(uid){return `${BACKUP_PREFIX}${uid}`}
   function saveUserBackup(uid,value,overwrite=false){if(!uid||!hasUserData(value))return;const key=backupKey(uid);if(overwrite||!localStorage.getItem(key)){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}}
   function save(sync=true){try{localStorage.setItem(STORE,JSON.stringify(state))}catch{notify("Brak miejsca na zapis. Wyeksportuj dane i zwolnij pamięć.")}if(sync)window.OliCloud?.saveState(state)}
@@ -30,7 +30,7 @@
     for(const entry of state.entries){
       if(entry.kind==="night"){
         if(localKeyFromDateTime(entry.start)===day)items.push({type:"night",eventType:"start",entry,time:entry.start});
-        for(const event of entry.events||[])if(localKeyFromDateTime(event.at)===day)items.push({type:"night",eventType:event.type,entry,time:event.at});
+        for(const [eventIndex,event] of (entry.events||[]).entries())if(localKeyFromDateTime(event.at)===day)items.push({type:"night",eventType:event.type,entry,time:event.at,eventIndex});
         if(entry.end&&localKeyFromDateTime(entry.end)===day)items.push({type:"night",eventType:"end",entry,time:entry.end});
       }else if(entry.kind==="nap"){
         if(localKeyFromDateTime(entry.start)===day)items.push({type:"nap-start",entry,time:entry.start});
@@ -131,10 +131,12 @@
     return `<div class="entry-list">${items.map(item=>{
       if(item.type==="entry")return renderEntryRow(item.entry,item.time);
       if(item.type==="nap-start"||item.type==="nap-end"){
-        const start=item.type==="nap-start",title=start?"Początek drzemki":"Koniec drzemki",detail=start?"Oznaczono początek":`Czas trwania: ${BabyCore.formatDuration(Number(item.entry.durationMs)||0)}`,actions=start?`<div class="entry-actions"><button class="mini-action" data-edit="${esc(item.entry.id)}" aria-label="Edytuj drzemkę">✎</button><button class="mini-action" data-delete="${esc(item.entry.id)}" aria-label="Usuń drzemkę">×</button></div>`:"";
+        const start=item.type==="nap-start",title=start?"Początek drzemki":"Koniec drzemki",detail=start?"Oznaczono początek":`Czas trwania: ${BabyCore.formatDuration(Number(item.entry.durationMs)||0)}`,actions=`<div class="entry-actions"><button class="mini-action" data-edit="${esc(item.entry.id)}" aria-label="Edytuj drzemkę">✎</button><button class="mini-action" data-delete="${esc(item.entry.id)}" aria-label="Usuń drzemkę">×</button></div>`;
         return `<div class="entry"><span class="entry-time">${timeLabel(item.time)}</span><span class="entry-symbol">☁</span><div class="entry-text"><strong>${title}</strong><small>${detail}${item.entry.note?` · ${esc(item.entry.note)}`:""}</small></div>${actions}</div>`;
       }
-      const [title,symbol]=labels[item.eventType]||["Zdarzenie snu","☾"],actions=item.eventType==="start"?`<div class="entry-actions"><button class="mini-action" data-edit="${esc(item.entry.id)}" aria-label="Edytuj sen nocny">✎</button><button class="mini-action" data-delete="${esc(item.entry.id)}" aria-label="Usuń sen nocny">×</button></div>`:"";
+      const [title,symbol]=labels[item.eventType]||["Zdarzenie snu","☾"];
+      const session=item.eventType==="start"||item.eventType==="end",aria=item.eventType==="wake"?"pobudkę":title.toLowerCase();
+      const actions=session?`<div class="entry-actions"><button class="mini-action" data-edit="${esc(item.entry.id)}" aria-label="Edytuj sen nocny">✎</button><button class="mini-action" data-delete="${esc(item.entry.id)}" aria-label="Usuń sen nocny">×</button></div>`:`<div class="entry-actions"><button class="mini-action" data-edit-night-event="${esc(item.entry.id)}" data-event-index="${item.eventIndex}" aria-label="Edytuj ${aria}">✎</button><button class="mini-action" data-delete-night-event="${esc(item.entry.id)}" data-event-index="${item.eventIndex}" aria-label="Usuń ${aria}">×</button></div>`;
       return `<div class="entry"><span class="entry-time">${timeLabel(item.time)}</span><span class="entry-symbol">${symbol}</span><div class="entry-text"><strong>${title}</strong><small>${item.eventType==="start"?"Początek zapisu snu":item.eventType==="end"?"Koniec zapisu snu":"Zapisano przez rodzica"}</small></div>${actions}</div>`;
     }).join("")}</div>`;
   }
@@ -259,7 +261,7 @@
       <div class="field"><label for="youtube-url">Link do filmu lub playlisty YouTube (opcjonalnie)</label><input id="youtube-url" name="youtubeUrl" type="url" inputmode="url" placeholder="https://www.youtube.com/playlist?list=…" value="${esc(youtube)}"></div>
       <div class="field"><label for="spotify-url">Link do utworu lub playlisty Spotify (opcjonalnie)</label><input id="spotify-url" name="spotifyUrl" type="url" inputmode="url" placeholder="https://open.spotify.com/playlist/…" value="${esc(spotify)}"></div>
       <button class="primary" type="submit">Zapisz skróty</button></form>
-      <p class="muted" style="font-size:12px;line-height:1.55">Numer i linki do zewnętrznych usług są zapisywane lokalnie na tym telefonie. Wpisz numer z kodem kraju, np. +48 dla Polski.</p>
+      <p class="muted" style="font-size:12px;line-height:1.55">Numer i linki są zapisywane lokalnie, a po połączeniu z rodziną również w profilu rodziny — dzięki temu nie znikają po ponownym uruchomieniu i są dostępne na urządzeniach rodziców. Wpisz numer z kodem kraju, np. +48 dla Polski.</p>
       ${phone?`<a class="secondary small-button" style="display:inline-block;text-decoration:none;margin-top:8px" href="https://wa.me/${esc(phone)}" target="_blank" rel="noopener noreferrer">Otwórz czat w WhatsApp</a>`:`<div class="empty">Dodaj numer drugiego rodzica, aby pokazać skrót do WhatsApp.</div>`}
       <p class="muted" style="font-size:12px;line-height:1.55">Połączenie głosowe uruchamia się i odbiera ręcznie w WhatsApp. Rozmowa może się rozłączyć; OliLife nie wykrywa tego ani nie wznawia połączenia.</p></section>
       <section class="card"><div class="section-title" style="margin-top:0"><h2>Kołysanki z YouTube</h2><span class="chip">internet wymagany</span></div>
@@ -315,7 +317,7 @@
     if(action==="night"&&e){
       const start=toLocalInput(e.start),end=e.end?toLocalInput(e.end):"";
       const f=field("Początek snu","start","datetime-local",start,{required:true})+field("Koniec snu (puste = trwa)","end","datetime-local",end);
-      return formModal("Edytuj sen nocny",f,v=>{const s=iso(v.start),en=v.end?iso(v.end):null;if(new Date(s)>Date.now())throw Error("Początek snu nie może być w przyszłości.");if(en&&new Date(en)<=new Date(s))throw Error("Koniec snu musi być po jego początku.");replace({...e,start:s,windowStart:windowStartFor(s),end:en});notify("Zapisano sen nocny.")});
+      return formModal("Edytuj sen nocny",f,v=>{const s=iso(v.start),en=v.end?iso(v.end):null;if(new Date(s)>Date.now())throw Error("Początek snu nie może być w przyszłości.");if(en&&new Date(en)<=new Date(s))throw Error("Koniec snu musi być po jego początku.");const events=e.events||[];if(events.some(x=>Date.parse(x.at)<Date.parse(s)))throw Error("Początek snu nie może być później niż zapisane pobudki, karmienia lub ponowne zaśnięcia.");if(en&&events.some(x=>Date.parse(x.at)>Date.parse(en)))throw Error("Koniec snu nie może być wcześniej niż zapisane pobudki, karmienia lub ponowne zaśnięcia.");replace({...e,start:s,windowStart:windowStartFor(s),end:en});notify("Zapisano sen nocny.")});
     }
     if(action==="night"){
       const n=sorted(state.entries.filter(x=>x.kind==="night"&&!x.end))[0];
@@ -323,13 +325,34 @@
       const start=nowLocalInput();return formModal("Rozpocznij sen nocny",field("Początek snu","start","datetime-local",start,{required:true})+`<p class="muted" style="font-size:12px;grid-column:1/-1">Domyślne okno podsumowania: 19:00–${esc(state.profile.nightMorning||"08:00")}. Godzinę snu, pobudki i zakończenie zapisujesz ręcznie — aplikacja nie dopowiada snu.</p>`,v=>{const s=iso(v.start);if(new Date(s)>Date.now())throw Error("Początek snu nie może być w przyszłości.");state.entries.push({id:uid(),kind:"night",start:s,windowStart:windowStartFor(s),end:null,events:[]});notify("Rozpoczęto zapis snu nocnego.")});
     }
   }
+  function nightEventForm(entry,index){
+    const current=entry?.events?.[index];if(!current)return;
+    const labels={wake:"Pobudka",resleep:"Ponowne zaśnięcie",feed:"Karmienie nocne"};
+    const options=Object.entries(labels).map(([value,label])=>`<option value="${value}" ${current.type===value?"selected":""}>${label}</option>`).join("");
+    const fields=`<div class="field"><label for="f-type">Rodzaj zdarzenia</label><select id="f-type" name="type">${options}</select></div>`+field("Godzina","at","datetime-local",toLocalInput(current.at),{required:true});
+    return formModal("Edytuj zdarzenie snu",fields,v=>{
+      if(!labels[v.type])throw Error("Wybierz prawidłowy rodzaj zdarzenia.");
+      const at=iso(v.at),t=Date.parse(at);
+      if(t<Date.parse(entry.start))throw Error("Godzina nie może być wcześniejsza niż początek snu.");
+      if(entry.end&&t>Date.parse(entry.end))throw Error("Godzina nie może być późniejsza niż koniec snu.");
+      if(t>Date.now())throw Error("Godzina nie może być w przyszłości.");
+      const events=[...(entry.events||[])];events[index]={...events[index],type:v.type,at};
+      replace({...entry,events});
+      notify("Zapisano zdarzenie snu.");
+    });
+  }
   function replace(record){const i=state.entries.findIndex(x=>x.id===record.id);if(i>=0)state.entries[i]=record}
   function deleteEntry(id){const e=state.entries.find(x=>x.id===id);if(!e)return;if(confirm(`Usunąć wpis „${kindName(e)}”? Tej operacji nie można cofnąć.`)){state.entries=state.entries.filter(x=>x.id!==id);persistRender();notify("Usunięto wpis.")}}
   function cloudStateChanged(remote){
     const user=window.OliCloud?.getStatus().user;
     if(user)saveUserBackup(user.uid,state);
-    state={...state,profile:{...emptyState().profile,...remote.profile},entries:remote.entries||[],timer:null};
-    save(false);render();
+    const base=emptyState(),remoteProfile=remote.profile||{},remoteIntegrations=remote.integrations||{},integrations={...base.integrations};
+    for(const key of ["whatsappPhone","youtubeUrl","spotifyUrl"]){
+      if(typeof remoteIntegrations[key]==="string")integrations[key]=remoteIntegrations[key];
+      else if(typeof state.integrations?.[key]==="string")integrations[key]=state.integrations[key];
+    }
+    state={...state,profile:{name:typeof remoteProfile.name==="string"?remoteProfile.name:"",birthDate:typeof remoteProfile.birthDate==="string"?remoteProfile.birthDate:"",nightMorning:typeof remoteProfile.nightMorning==="string"&&remoteProfile.nightMorning?remoteProfile.nightMorning:"08:00",growthReference:["girls","boys"].includes(remoteProfile.growthReference)?remoteProfile.growthReference:""},integrations,entries:remote.entries||[],timer:null};
+    save();render();
   }
   function cloudStatusChanged(status){
     cloudStatus=status;
@@ -446,6 +469,8 @@
     const theme=ev.target.closest("[data-theme-choice]");if(theme){const value=theme.dataset.themeChoice;if(["white","green","blue","black"].includes(value)){state.settings={...state.settings,theme:value};applyTheme();persistRender()}return}
     const whoSex=ev.target.closest("[data-who-sex]");if(whoSex){const value=whoSex.dataset.whoSex;if(["girls","boys"].includes(value)){state.profile={...state.profile,growthReference:value};persistRender()}return}
     const act=ev.target.closest("[data-action]");if(act){handleAction(act.dataset.action,act.dataset.id);return}
+    const nightEventEdit=ev.target.closest("[data-edit-night-event]");if(nightEventEdit){const e=state.entries.find(x=>x.id===nightEventEdit.dataset.editNightEvent);if(e)nightEventForm(e,Number(nightEventEdit.dataset.eventIndex));return}
+    const nightEventDelete=ev.target.closest("[data-delete-night-event]");if(nightEventDelete){const e=state.entries.find(x=>x.id===nightEventDelete.dataset.deleteNightEvent),index=Number(nightEventDelete.dataset.eventIndex);if(!e?.events?.[index])return;if(confirm("Usunąć to zdarzenie snu? Tej operacji nie można cofnąć.")){e.events.splice(index,1);persistRender();notify("Usunięto zdarzenie snu.")}return}
     const edit=ev.target.closest("[data-edit]");if(edit){const e=state.entries.find(x=>x.id===edit.dataset.edit);if(!e)return;if(e.kind==="feed")actionForm(e.type,e);else actionForm(e.kind,e);return}
     const del=ev.target.closest("[data-delete]");if(del){deleteEntry(del.dataset.delete);return}
     const shift=ev.target.closest("[data-day-shift]");if(shift){const d=new Date(`${selectedDate}T12:00:00`);d.setDate(d.getDate()+Number(shift.dataset.dayShift));selectedDate=BabyCore.localDateKey(d);render();return}
@@ -462,8 +487,8 @@
       const phone=values.whatsappPhone.trim()?BabyCore.normalizePhone(values.whatsappPhone):"";
       const youtube=values.youtubeUrl.trim();
       const spotify=values.spotifyUrl.trim();
-      if(youtube)BabyCore.parseYouTubeUrl(youtube);
-      if(spotify)BabyCore.parseSpotifyUrl(spotify);
+      if(youtube){BabyCore.parseYouTubeUrl(youtube);if(youtube.length>500)throw Error("Link YouTube jest zbyt długi.")}
+      if(spotify){BabyCore.parseSpotifyUrl(spotify);if(spotify.length>500)throw Error("Link Spotify jest zbyt długi.")}
       state.integrations={whatsappPhone:phone,youtubeUrl:youtube,spotifyUrl:spotify};
       youtubePlayerOpen=false;persistRender();notify("Zapisano skróty. Połączenie wykonujesz w WhatsApp.");
     }catch(error){notify(error.message)}
