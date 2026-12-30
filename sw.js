@@ -1,4 +1,4 @@
-const CACHE="blisko-static-v10";
+const CACHE="blisko-static-v11";
 const FILES=["./","./index.html","./styles.css","./overrides.css","./themes.css","./core.js","./app.js","./app-version.js","./app-update.js","./firebase-config.js","./firebase-sync.js","./who-weight-for-age.js","./manifest.webmanifest","./icon.svg","./vendor/firebase-app-compat.js","./vendor/firebase-auth-compat.js","./vendor/firebase-firestore-compat.js"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith("blisko-static-")&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));

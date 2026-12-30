@@ -40,4 +40,6 @@ Zakładka „Połącz” otwiera czat WhatsApp — połączenie głosowe trzeba 
 
 „Kołysanka z pliku” (tylko APK Android) odtwarza w pętli plik wybrany z pamięci telefonu, także w tle. Plik nie jest wysyłany ani dołączany do repozytorium. Odtwarzacz nie prosi o audio focus, aby mógł grać obok rozmowy WhatsApp, ale nie jest to gwarantowane i zależy od telefonu.
 
+„Latarka” (tylko APK Android) włącza lampę telefonu. Regulacja jasności wymaga Androida 13+ i telefonu, który ją udostępnia. Podczas rozmowy wideo system może zablokować latarkę.
+
 Wersja webowa jest PWA, a Android jest osobnym APK-em Capacitor z interfejsem uruchamianym wewnątrz aplikacji (bez paska Chrome). Żadna wersja nie jest nianią elektroniczną ani nie zastępuje konsultacji pediatrycznej.

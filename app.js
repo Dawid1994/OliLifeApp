@@ -268,6 +268,22 @@
     const set=(el,text)=>{if(el.textContent!==text)el.textContent=text};
     toggle.disabled=!s.name;set(toggle,s.playing?"Zatrzymaj":"Odtwarzaj");set($("#lullaby-name"),s.name||"Nie wybrano pliku");set($("#lullaby-status"),lullabyStatus(s));
   }
+  function torchState(){try{return JSON.parse(window.OliLifeTorch.getState())}catch{return null}}
+  function torchStatus(s){return s.error||(s.on?"Świeci.":"Wyłączona.")}
+  function renderTorch(){
+    const s=torchState(),head=`<section class="card"><div class="section-title" style="margin-top:0"><h2>Latarka</h2><span class="chip">lampa telefonu</span></div>`;
+    if(!s)return `${head}<div class="empty">Latarka działa w aplikacji OliLife na Androida (wersja 1.2.6 lub nowsza).</div></section>`;
+    if(!s.available)return `${head}<div class="empty">Nie znaleziono latarki w tym telefonie.</div></section>`;
+    return `${head}<p class="muted" id="torch-status" role="status" style="font-size:13px;margin:0 0 12px">${esc(torchStatus(s))}</p>
+      <button class="primary" id="torch-toggle" data-action="torch-toggle">${s.on?"Wyłącz latarkę":"Włącz latarkę"}</button>
+      ${s.max>1?`<div class="field"><label for="torch-level">Jasność: <span id="torch-level-label">${Number(s.level)} z ${Number(s.max)}</span></label><input id="torch-level" type="range" min="1" max="${Number(s.max)}" step="1" value="${Number(s.level)}" style="padding:12px 0"></div>`:`<p class="muted" style="font-size:12px">Ten telefon nie udostępnia aplikacjom regulacji jasności latarki.</p>`}
+      <p class="muted" style="font-size:12px;line-height:1.55">Podczas rozmowy wideo telefon może zablokować latarkę, bo korzysta z niej aparat. Nie kieruj światła w oczy dziecka.</p></section>`;
+  }
+  function refreshTorch(){
+    const toggle=$("#torch-toggle"),s=toggle&&torchState();if(!s)return;
+    const text=s.on?"Wyłącz latarkę":"Włącz latarkę",status=$("#torch-status");
+    if(toggle.textContent!==text)toggle.textContent=text;if(status.textContent!==torchStatus(s))status.textContent=torchStatus(s);
+  }
   function renderConnections(){
     const phone=state.integrations.whatsappPhone||"",youtube=state.integrations.youtubeUrl||"",spotify=state.integrations.spotifyUrl||"";
     let media=null,mediaError="",spotifyMedia=null,spotifyError="";
@@ -283,6 +299,7 @@
       ${phone?`<a class="secondary small-button" style="display:inline-block;text-decoration:none;margin-top:8px" href="https://wa.me/${esc(phone)}" target="_blank" rel="noopener noreferrer">Otwórz czat w WhatsApp</a>`:`<div class="empty">Dodaj numer drugiego rodzica, aby pokazać skrót do WhatsApp.</div>`}
       <p class="muted" style="font-size:12px;line-height:1.55">Połączenie głosowe uruchamia się i odbiera ręcznie w WhatsApp. Rozmowa może się rozłączyć; OliLife nie wykrywa tego ani nie wznawia połączenia.</p></section>
       ${renderLullaby()}
+      ${renderTorch()}
       <section class="card"><div class="section-title" style="margin-top:0"><h2>Kołysanki z YouTube</h2><span class="chip">internet wymagany</span></div>
       ${mediaError?`<div class="notice"><strong>Sprawdź link</strong>${esc(mediaError)}</div>`:""}
       ${media?`<p class="muted" style="font-size:12px">Odtwarzacz załaduje się dopiero po Twoim kliknięciu. YouTube może pokazywać własne elementy i ograniczenia odtwarzania.</p><div class="button-row"><button class="primary" data-action="youtube-load">Załaduj odtwarzacz</button><a class="secondary small-button" style="text-decoration:none" href="${esc(media.watchUrl)}" target="_blank" rel="noopener noreferrer">Otwórz w YouTube</a></div>${youtubePlayerOpen?`<iframe class="youtube-player" src="${esc(media.embedUrl)}" title="Odtwarzacz YouTube" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>`:""}`:`<div class="empty">Wklej link do swojej playlisty lub filmu w formularzu powyżej, a potem zapisz.</div>`}
@@ -467,6 +484,7 @@
     return {...emptyState(),...d,timer:null,integrations,profile,settings};
   }
   function handleAction(action,id){
+    if(action==="torch-toggle"){const s=torchState();if(s){window.OliLifeTorch.setOn(!s.on);setTimeout(refreshTorch,300)}return}
     if(action==="lullaby-pick"){window.OliLifeLullaby?.pick();return}
     if(action==="lullaby-toggle"){if(lullabyState()?.playing)window.OliLifeLullaby.stop();else window.OliLifeLullaby?.play();setTimeout(refreshLullaby,300);return}
     if(action==="youtube-load"){try{BabyCore.parseYouTubeUrl(state.integrations.youtubeUrl);youtubePlayerOpen=true;render()}catch(e){notify(e.message)}return}
@@ -499,8 +517,8 @@
     if(ev.target.closest("[data-close-modal]")||ev.target.matches("[data-close-overlay]"))$("#modal-root").innerHTML="";
   });
   document.addEventListener("change",ev=>{if(ev.target.id==="day-picker"){selectedDate=ev.target.value||todayKey();render();return}if(ev.target.id==="who-month-slider"){growthMonth=Number(ev.target.value);render()}});
-  document.addEventListener("input",ev=>{if(ev.target.id==="lullaby-volume")window.OliLifeLullaby?.setVolume(Number(ev.target.value))});
-  setInterval(refreshLullaby,1000);
+  document.addEventListener("input",ev=>{if(ev.target.id==="lullaby-volume")window.OliLifeLullaby?.setVolume(Number(ev.target.value));if(ev.target.id==="torch-level"){window.OliLifeTorch?.setLevel(Number(ev.target.value));$("#torch-level-label").textContent=`${ev.target.value} z ${ev.target.max}`}});
+  setInterval(()=>{refreshLullaby();refreshTorch()},1000);
   document.addEventListener("submit",async ev=>{
     ev.preventDefault();
     if(await handleCloudForm(ev))return;
