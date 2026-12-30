@@ -23,9 +23,9 @@ Wersja Android APK sprawdza GitHub Releases przy uruchomieniu i informuje o nows
 - Motyw biały, zielony, niebieski lub czarny wybiera się w **Więcej → Kolor motywu**; ustawienie jest osobne dla każdego urządzenia.
 - Oś dnia i historia pokazują wpisy według czasu, w tym początek i koniec drzemki oraz rozpoczęcie snu nocnego, pobudki, ponowne zaśnięcie, karmienia i koniec snu.
 - Zakładka **Rozwój** ma suwak wieku 0–60 miesięcy. Siatka WHO dla wybranej krzywej pokazuje medianę i obszar od −2 do +2 SD; własne pomiary są nakładane na wykres, gdy w profilu wpisano datę urodzenia. To odniesienie, nie „należna” waga ani diagnoza.
-- Opis żywienia podaje ogólne etapy i orientacyjną częstotliwość posiłków uzupełniających WHO (6–23 mies.). Nie wyznacza liczby karmień mlekiem ani indywidualnych porcji.
+- Opis żywienia podaje ogólną częstotliwość posiłków uzupełniających WHO (6–23 mies.) oraz przykładowe ilości do zaoferowania oparte na WHO guidance; są orientacyjne, nie obowiązkowe. Nie wyznacza liczby karmień mlekiem ani indywidualnego jadłospisu.
 
-Źródła: [WHO Child Growth Standards — weight-for-age](https://www.who.int/tools/child-growth-standards/standards/weight-for-age) oraz [WHO complementary feeding guideline (2023)](https://www.who.int/publications/i/item/9789240081864). Dane miesięczne na wykresie pochodzą z oficjalnych tabel z-scores WHO dla 0–5 lat.
+Źródła: [WHO Child Growth Standards — weight-for-age](https://www.who.int/tools/child-growth-standards/standards/weight-for-age), [WHO complementary feeding guideline (2023)](https://www.who.int/publications/i/item/9789240081864) oraz [WHO guiding principles for complementary feeding](https://www.who.int/publications/i/item/924154614X) jako źródło przykładowych wielkości porcji. Dane miesięczne na wykresie pochodzą z oficjalnych tabel z-scores WHO dla 0–5 lat.
 
 Przed publikacją na GitHub Pages dodaj host strony w **Firebase Console → Authentication → Settings → Authorized domains** (np. `twoj-login.github.io`; wpisz sam host, bez ścieżki repozytorium). `localhost` służy do testów lokalnych.
 
