@@ -16,6 +16,8 @@ Firestore korzysta z lokalnego cache i kolejki zapisów: wcześniej załadowane 
 
 Reguły `firestore.rules` ograniczają dostęp do zalogowanych członków rodziny. Zostały wdrożone do projektu `olilife`; po ich zmianie wdrażaj je poleceniem `firebase deploy --only firestore:rules --project olilife`. Klucz Firebase w `firebase-config.js` jest identyfikatorem aplikacji webowej, nie hasłem; prywatność danych zapewniają reguły dostępu. To nie jest szyfrowanie end-to-end.
 
+Wersja Android APK sprawdza GitHub Releases przy uruchomieniu i informuje o nowszej wersji. Pobranie i instalację musi potwierdzić użytkownik w Androidzie; aplikacja nie aktualizuje się po cichu.
+
 Przed publikacją na GitHub Pages dodaj host strony w **Firebase Console → Authentication → Settings → Authorized domains** (np. `twoj-login.github.io`; wpisz sam host, bez ścieżki repozytorium). `localhost` służy do testów lokalnych.
 
 ## Prywatność i ograniczenia

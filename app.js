@@ -324,7 +324,7 @@
   $("#main-content").addEventListener("click",()=>{});
   document.addEventListener("change",async ev=>{if(ev.target.id!=="import-file"||!ev.target.files?.[0])return;try{if(ev.target.files[0].size>5*1024*1024)throw Error("Plik jest zbyt duży (limit 5 MB).");const parsed=JSON.parse(await ev.target.files[0].text()),incoming=validateBackup(parsed),shared=Boolean(window.OliCloud?.getStatus().familyId);if(!confirm(shared?"Import zastąpi wspólny profil i wpisy na wszystkich urządzeniach rodziny. Najpierw pobierz kopię JSON. Kontynuować?":"Import zastąpi dane obecne na tym urządzeniu. Kontynuować?"))return;state=incoming;persistRender();notify("Zaimportowano kopię.")}catch(err){notify(err.message||"Nie udało się wczytać pliku.")}finally{ev.target.value=""}});
   window.addEventListener("keydown",ev=>{if(ev.key==="Escape")$("#modal-root").innerHTML=""});
-  if("serviceWorker"in navigator&&location.protocol!=="file:")window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+  if("serviceWorker"in navigator&&location.protocol!=="file:"&&location.hostname!=="localhost"&&!window.Capacitor?.isNativePlatform?.())window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
   render();
   window.OliCloud?.init({onState:cloudStateChanged,onStatus:cloudStatusChanged});
   setInterval(()=>{if(state.timer?.running&&tab==="today"){const el=$("#timer-display");if(el)el.textContent=BabyCore.formatDuration(state.timer.accumulated+Date.now()-state.timer.segmentStarted)}},1000);
