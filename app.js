@@ -108,7 +108,7 @@
   function header(eyebrow,title,subtitle=""){return `<div class="page-heading"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1>${subtitle?`<div class="subtitle">${subtitle}</div>`:""}</div>`}
   function datePicker(){return `<div class="date-row"><div class="date-controls"><button data-day-shift="-1" aria-label="Poprzedni dzień">‹</button><span class="date-label">${esc(dateLabel(selectedDate))}</span><button data-day-shift="1" aria-label="Następny dzień">›</button></div><input class="date-picker" id="day-picker" type="date" value="${selectedDate}" aria-label="Wybierz dzień"></div>`}
   function renderToday(){
-    const list=entriesForDay(selectedDate).filter(e=>e.kind!=="night"), nights=nightSessionsForDay(selectedDate), feeds=list.filter(e=>e.kind==="feed"), bottles=feeds.filter(e=>e.type==="bottle"), solids=feeds.filter(e=>e.type==="solid"), water=list.filter(e=>e.kind==="water"), poop=list.filter(e=>e.kind==="poop"), naps=list.filter(e=>e.kind==="nap"), night=nights.find(e=>!e.end)||nights[0];
+    const list=entriesForDay(selectedDate).filter(e=>e.kind!=="night"), nights=nightSessionsForDay(selectedDate), feeds=list.filter(e=>e.kind==="feed"), bottles=feeds.filter(e=>e.type==="bottle"), solids=feeds.filter(e=>e.type==="solid"), water=list.filter(e=>e.kind==="water"), poop=list.filter(e=>e.kind==="poop"), baths=sorted(list.filter(e=>e.kind==="bath")), naps=list.filter(e=>e.kind==="nap"), night=nights.find(e=>!e.end)||nights[0];
     const nightMath=night?BabyCore.nightSleepSegments(night):null;
     return `${header("WSPÓLNY DZIENNIK",`Dzień dobry${state.profile.name?`, ${esc(state.profile.name)}`:""}`,"Małe chwile, zapisane razem.")}${datePicker()}
     <section class="card hero-card"><div class="baby-line"><div class="avatar">♡</div><div><h2>${esc(state.profile.name||"Wasze dziecko")}</h2><p>${esc(ageLabel(state.profile.birthDate))}</p></div><button class="text-button" data-action="profile" style="margin-left:auto">Edytuj profil</button></div>
@@ -121,6 +121,7 @@
       <button class="quick-button" data-action="solid"><span class="quick-icon">🥣</span><span><strong>Posiłek</strong><small>stały / słoiczek</small></span></button>
       <button class="quick-button" data-action="water"><span class="quick-icon">💧</span><span><strong>Woda</strong><small>${water.length} podań w tym dniu</small></span></button>
       <button class="quick-button" data-action="poop"><span class="quick-icon">💩</span><span><strong>Wypróżnienie</strong><small>zapisz obserwację</small></span></button>
+      <button class="quick-button" data-action="bath"><span class="quick-icon">🛁</span><span><strong>Kąpiel</strong><small>${baths.length?`zapisana o ${timeLabel(baths[0].time)}`:"zapisz kąpiel"}</small></span></button>
       <button class="quick-button" data-action="nap"><span class="quick-icon">☁</span><span><strong>Drzemka</strong><small>wpisz początek i koniec</small></span></button>
       <button class="quick-button" data-action="night"><span class="quick-icon">☾</span><span><strong>Sen nocny</strong><small>${night?.end?"zapisano":night?"trwa":"rozpocznij noc"}</small></span></button>
       <button class="quick-button" data-action="medicine"><span class="quick-icon">💊</span><span><strong>Lek</strong><small>${lastMedicineLabel()}</small></span></button>
@@ -132,6 +133,7 @@
       <div class="entry"><span class="entry-symbol">🥣</span><div class="entry-text"><strong>${solids.length} posiłków stałych</strong><small>${solids.length?solids.map(e=>esc(e.name)).join(", "):"Brak zapisów"}</small></div></div>
       <div class="entry"><span class="entry-symbol">💧</span><div class="entry-text"><strong>${water.length} podań wody</strong><small>${water.reduce((n,e)=>n+(Number(e.amount)||0),0)?`${water.reduce((n,e)=>n+(Number(e.amount)||0),0)} ml łącznie`:"Ilość niepodana"}</small></div></div>
       <div class="entry"><span class="entry-symbol">💩</span><div class="entry-text"><strong>${poop.length} wypróżnień</strong><small>${poop.length?poop.map(e=>esc(e.consistency)).join(" · "):"Brak zapisów"}</small></div></div>
+      <div class="entry"><span class="entry-symbol">🛁</span><div class="entry-text"><strong>Kąpiel</strong><small>${baths.length?baths.map(e=>timeLabel(e.time)).reverse().join(" · "):"Brak zapisów"}</small></div></div>
       <div class="entry"><span class="entry-symbol">☁</span><div class="entry-text"><strong>${naps.length} drzemki</strong><small>${naps.length?`Łącznie ${BabyCore.formatDuration(naps.reduce((n,e)=>n+(Number(e.durationMs)||0),0))}`:"Brak zapisów"}</small></div></div>
       <div class="entry"><span class="entry-symbol">☾</span><div class="entry-text"><strong>${night?night.end?"Sen nocny":"Sen nocny trwa":"Brak wpisu o śnie nocnym"}</strong><small>${nightMath?`${nightMath.windowMs===null?"":`okno 19:00–${esc(state.profile.nightMorning||"08:00")} · minęło ${BabyCore.formatDuration(nightMath.windowMs)} · `}łączny sen ${BabyCore.formatDuration(nightMath.totalSleepMs)} · ${nightMath.wakeCount} pobudek${nightMath.active?" · dziecko oznaczone jako śpiące":""}${nightMath.segments.length?`<br>Odcinki snu: ${nightMath.segments.map((seg,i)=>`${i+1}. ${timeLabel(seg.start)}–${timeLabel(seg.end)} (${BabyCore.formatDuration(seg.duration)})`).join(" · ")}`:""}`:"Nie zakładamy snu bez wpisu rodzica."}${night?.events?.length?`<br>${night.events.map(ev=>`${ev.type==="wake"?"Pobudka":ev.type==="resleep"?"Zaśnięcie ponownie":"Karmienie"} ${timeLabel(ev.at)}`).join(" · ")}`:""}</small></div></div>
     </div></section>
@@ -141,20 +143,21 @@
   function timerElapsed(t){return Math.max(0,t.accumulated+(t.running?Date.now()-t.segmentStarted:0))}
   function timerCard(){const t=state.timer;if(!t)return `<section class="card timer-card"><div class="section-title" style="margin:0 0 7px"><h2>Stoper drzemki</h2><span class="chip">uruchamiasz ręcznie</span></div><p class="subtitle">Stoper nie włącza się sam. Po połączeniu z rodziną widać go na obu telefonach i każde z Was może go zatrzymać.</p><button class="primary" data-action="timer-start">Start drzemki</button></section>`;
     const elapsed=timerElapsed(t);return `<section class="card timer-card"><div class="section-title" style="margin:0"><h2>Stoper drzemki</h2><span class="chip">${t.running?"odlicza":"pauza"}</span></div><div class="timer-display" id="timer-display">${BabyCore.formatDuration(elapsed)}</div><div class="button-row">${t.running?`<button class="secondary" data-action="timer-pause">Pauza</button>`:`<button class="primary" data-action="timer-resume">Wznów</button>`}<button class="secondary" data-action="timer-finish">Zakończ i zapisz</button></div></section>`}
-  function kindName(e){return e.kind==="feed"?(e.type==="bottle"?"Butelka":"Posiłek stały"):({water:"Woda",poop:"Wypróżnienie",nap:"Drzemka",measurement:"Pomiar",night:"Sen nocny",medicine:"Lek",temperature:"Temperatura",reminder:"Wizyta",milestone:"Pierwszy raz"}[e.kind]||"Wpis")}
+  function kindName(e){return e.kind==="feed"?(e.type==="bottle"?"Butelka":"Posiłek stały"):({water:"Woda",poop:"Wypróżnienie",nap:"Drzemka",measurement:"Pomiar",night:"Sen nocny",medicine:"Lek",temperature:"Temperatura",reminder:"Wizyta",milestone:"Pierwszy raz",bath:"Kąpiel"}[e.kind]||"Wpis")}
   function entryDescription(e){
     if(e.kind==="feed")return e.type==="bottle"?`${esc(e.amount)} ml mleka${e.note?` · ${esc(e.note)}`:""}`:`${esc(e.name)}${e.note?` · ${esc(e.note)}`:""}`;
     if(e.kind==="water")return `${e.amount?`${esc(e.amount)} ml · `:"ilość niepodana"}woda${e.note?` · ${esc(e.note)}`:""}`;
     if(e.kind==="poop")return `${esc(e.consistency)}${e.note?` · ${esc(e.note)}`:""}`;
     if(e.kind==="nap")return `${BabyCore.formatDuration(Number(e.durationMs)||0)} · ${timeLabel(e.start)}–${timeLabel(e.end)}${e.note?` · ${esc(e.note)}`:""}`;
     if(e.kind==="measurement")return `${e.weight?`${esc(decimalLabel(e.weight))} kg`:""}${e.weight&&e.height?" · ":""}${e.height?`${esc(decimalLabel(e.height))} cm`:""}${e.note?` · ${esc(e.note)}`:""}`;
+    if(e.kind==="bath")return esc(e.note);
     if(e.kind==="medicine")return [e.name,e.dose,e.by&&`podał(a): ${e.by}`,e.note].filter(Boolean).map(esc).join(" · ");
     if(e.kind==="temperature")return `${esc(Number(e.temperature).toLocaleString("pl-PL"))} °C${e.note?` · ${esc(e.note)}`:""}`;
     if(e.kind==="reminder"||e.kind==="milestone")return [e.name,e.note].filter(Boolean).map(esc).join(" · ");
     return e.kind==="night"?`Sen nocny · ${e.end?"zakończony":"trwa"}`:"";
   }
   function renderEntryRow(e,time=e.time||e.start||e.measuredAt,withDate=false){
-    const name=kindName(e),symbol=e.kind==="feed"?(e.type==="bottle"?"🍼":"🥣"):({water:"💧",poop:"💩",nap:"☁",measurement:"↗",night:"☾",medicine:"💊",temperature:"🌡",reminder:"📅",milestone:"★"}[e.kind]||"•");
+    const name=kindName(e),symbol=e.kind==="feed"?(e.type==="bottle"?"🍼":"🥣"):({water:"💧",poop:"💩",nap:"☁",measurement:"↗",night:"☾",medicine:"💊",temperature:"🌡",reminder:"📅",milestone:"★",bath:"🛁"}[e.kind]||"•");
     return `<div class="entry"><span class="entry-time">${withDate?esc(dateTimeLabel(time)):timeLabel(time)}</span><span class="entry-symbol">${symbol}</span><div class="entry-text"><strong>${name}</strong><small>${entryDescription(e)}</small></div><div class="entry-actions"><button class="mini-action" data-edit="${esc(e.id)}" aria-label="Edytuj ${name}">✎</button><button class="mini-action" data-delete="${esc(e.id)}" aria-label="Usuń ${name}">×</button></div></div>`;
   }
   function renderEntries(items){if(!items.length)return `<div class="empty">Jeszcze nic tu nie zapisano.</div>`;return `<div class="entry-list">${sorted(items).map(e=>renderEntryRow(e)).join("")}</div>`}
@@ -388,7 +391,7 @@
   function takeDeviceAction(){
     const device=window.OliLifeDevice;if(!device?.takeAction||$(".bottom-nav").hidden)return;
     const action=device.takeAction(),speech=device.takeSpeech();
-    if(action==="bottle")actionForm("bottle");else if(action==="night")setNight(true);else if(action==="voice")openVoice("",true);
+    if(action==="bottle"){changeTab("today");selectedDate=todayKey();render();actionForm("bottle")}else if(action==="night")setNight(true);else if(action==="voice")openVoice("",true);
     if(speech)openVoice(speech);
   }
   function checkNewDay(){const today=todayKey();if(today===lastToday)return;if(selectedDate===lastToday)selectedDate=today;if(statsDay===lastToday)statsDay=today;lastToday=today;softRender()}
@@ -625,7 +628,8 @@
     modal(title,`<form id="edit-form"><div class="form-grid">${fields}</div><div class="modal-actions"><button type="button" class="secondary" data-close-modal>Anuluj</button><button type="submit" class="primary">${submit}</button></div></form>`);
     $("#edit-form").addEventListener("submit",e=>{e.preventDefault();const fd=new FormData(e.currentTarget);try{onSave(Object.fromEntries(fd.entries()));$("#modal-root").innerHTML="";persistRender()}catch(err){notify(err.message)}});
   }
-  function defaults(){return {time:nowLocalInput(),note:""}}
+  // On an earlier day the forms suggest that day, with the current hour.
+  function defaults(){const now=nowLocalInput();return {time:tab==="today"&&!nightOpen&&selectedDate<todayKey()?selectedDate+now.slice(10):now,note:""}}
   function actionForm(action,e=null){
     if(action==="profile"){
       const p=state.profile,referenceField=`<div class="field full"><label for="f-growthReference">Siatka referencyjna WHO (opcjonalnie)</label><select id="f-growthReference" name="growthReference"><option value="" ${!p.growthReference?"selected":""}>Nie wybrano</option><option value="girls" ${p.growthReference==="girls"?"selected":""}>Dziewczynki</option><option value="boys" ${p.growthReference==="boys"?"selected":""}>Chłopcy</option></select></div>`;
@@ -679,6 +683,13 @@
       return formModal(e?"Edytuj temperaturę":"Zapisz temperaturę",field("Godzina","time","datetime-local",d.time,{required:true})+decimalField("Temperatura (°C)","temperature",e?.temperature,{required:true,placeholder:"np. 37,5"})+field("Notatka, np. miejsce pomiaru","note","textarea",d.note,{full:true}),v=>{
         const r={id:e?.id||uid(),kind:"temperature",time:iso(v.time),temperature:BabyCore.validateNumber(v.temperature,30,45,"Temperatura"),note:v.note||""};
         if(e)replace(r);else state.entries.push(r);notify("Zapisano temperaturę.");
+      });
+    }
+    if(action==="bath"){
+      const d=e?{time:toLocalInput(e.time),note:e.note||""}:defaults();
+      return formModal(e?"Edytuj kąpiel":"Dodaj kąpiel",field("Godzina","time","datetime-local",d.time,{required:true,full:true})+field("Notatka (opcjonalnie)","note","textarea",d.note,{full:true}),v=>{
+        const r={id:e?.id||uid(),kind:"bath",time:iso(v.time),note:v.note||""};
+        if(e)replace(r);else state.entries.push(r);notify("Zapisano kąpiel.");
       });
     }
     if(action==="milestone"){
@@ -828,11 +839,11 @@
     const d=parsed?.data;if(parsed?.format!=="blisko-backup-v1"||!d?.profile||!Array.isArray(d.entries)||d.entries.length>10000)throw Error("Nieprawidłowa kopia OliLife.");
     if(typeof d.profile.name!=="string"||d.profile.name.length>100||typeof d.profile.birthDate!=="string")throw Error("Nieprawidłowy profil w kopii.");
     const validDate=v=>typeof v==="string"&&Number.isFinite(Date.parse(v));
-    const allowed=["feed","water","poop","nap","measurement","night","medicine","temperature","reminder","milestone"];
+    const allowed=["feed","water","poop","nap","measurement","night","medicine","temperature","reminder","milestone","bath"];
     for(const e of d.entries){
       if(!e||typeof e!=="object"||typeof e.id!=="string"||e.id.length>120||!allowed.includes(e.kind))throw Error("Kopia zawiera nieznany wpis.");
       if(e.kind==="feed"&&(!["bottle","solid"].includes(e.type)||!validDate(e.time)||typeof e.note!=="string"||e.note.length>2000||e.type==="bottle"&&(!Number.isFinite(Number(e.amount))||Number(e.amount)<1||Number(e.amount)>2000)||e.type==="solid"&&typeof e.name!=="string"))throw Error("Kopia zawiera nieprawidłowe karmienie.");
-      if(["water","poop","medicine","temperature","reminder","milestone"].includes(e.kind)&&!validDate(e.time))throw Error("Kopia zawiera nieprawidłową datę.");
+      if(["water","poop","medicine","temperature","reminder","milestone","bath"].includes(e.kind)&&!validDate(e.time))throw Error("Kopia zawiera nieprawidłową datę.");
       if(e.kind==="water"&&e.amount!=null&&!Number.isFinite(Number(e.amount)))throw Error("Kopia zawiera nieprawidłową ilość wody.");
       if(["medicine","reminder","milestone"].includes(e.kind)&&(typeof e.name!=="string"||e.name.length>100))throw Error("Kopia zawiera nieprawidłową nazwę.");
       if(e.kind==="temperature"&&!Number.isFinite(Number(e.temperature)))throw Error("Kopia zawiera nieprawidłową temperaturę.");
@@ -876,7 +887,7 @@
     if(action==="lullaby-toggle"){if(lullabyState()?.playing)window.OliLifeLullaby.stop();else window.OliLifeLullaby?.play();setTimeout(()=>{refreshLullaby();renderNight()},300);return}
     if(action==="youtube-load")return openMedia("youtube");
     if(action==="spotify-load")return openMedia("spotify");
-    if(["profile","bottle","solid","water","poop","nap","measurement","night","medicine","temperature","reminder","milestone"].includes(action))return actionForm(action);
+    if(["profile","bottle","solid","water","poop","nap","measurement","night","medicine","temperature","reminder","milestone","bath"].includes(action))return actionForm(action);
     if(action==="timer-start"){if(state.timer)return;state.timer={startedAt:new Date().toISOString(),segmentStarted:Date.now(),accumulated:0,running:true};persistRender();return}
     if(action==="timer-pause"&&state.timer?.running){state.timer.accumulated=timerElapsed(state.timer);state.timer.running=false;state.timer.segmentStarted=null;persistRender();return}
     if(action==="timer-resume"&&state.timer&&!state.timer.running){state.timer.running=true;state.timer.segmentStarted=Date.now();persistRender();return}

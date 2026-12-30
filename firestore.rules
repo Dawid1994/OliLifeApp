@@ -117,7 +117,7 @@ service cloud.firestore {
             'dose', 'by', 'temperature', 'remindMinutes', 'done'
           ]) &&
           request.resource.data.id == entryId &&
-          request.resource.data.kind in ['feed', 'water', 'poop', 'nap', 'measurement', 'night', 'medicine', 'temperature', 'reminder', 'milestone'];
+          request.resource.data.kind in ['feed', 'water', 'poop', 'nap', 'measurement', 'night', 'medicine', 'temperature', 'reminder', 'milestone', 'bath'];
         allow delete: if isMember(familyId);
       }
 

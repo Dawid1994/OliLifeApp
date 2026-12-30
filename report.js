@@ -53,7 +53,7 @@
     const birth=state.profile?.birthDate;
     const measurements=entries.filter(e=>e.kind==="measurement").sort((a,b)=>at(b)-at(a)).slice(0,12);
     const notes=recent.filter(e=>e.note&&!["medicine","temperature","measurement"].includes(e.kind));
-    const kind={feed:"Karmienie",water:"Woda",poop:"Wypróżnienie",nap:"Drzemka",night:"Sen nocny"};
+    const kind={feed:"Karmienie",water:"Woda",poop:"Wypróżnienie",nap:"Drzemka",night:"Sen nocny",bath:"Kąpiel"};
     const date=value=>new Intl.DateTimeFormat("pl-PL",{dateStyle:"long"}).format(new Date(value));
     return `<!doctype html><html lang="pl"><head><meta charset="utf-8"><title>Raport OliLife</title><style>
       @page{size:A4;margin:14mm}body{font:11px/1.45 system-ui,sans-serif;color:#1d2b27;margin:0}h1{font-size:20px;margin:0 0 4px}h2{font-size:14px;margin:18px 0 6px;break-after:avoid}

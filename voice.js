@@ -91,6 +91,7 @@
       return entry("measurement",{measuredAt:time,weight:kg,height:cm,note:""});
     }
 
+    if(/\b(kapiel\w*|kapal\w*|wykapa\w*)\b/.test(words))return entry("bath",{time,note:""});
     const bottle=/\b(butel\w*|mlek\w*|mieszank\w*|karmieni\w*|nakarm\w*)\b/.test(words),medicine=/\b(lek|leki|lekarstw\w*|syrop\w*|czopek|czopki|witamin\w*|ibuprofen\w*|paracetamol\w*|nurofen\w*|ibufen\w*|pedicetamol\w*|espumisan\w*)\b/.test(words);
     if(medicine&&!bottle){
       const dose=/(\d+(?:[.,]\d+)?) ?(ml|mg|g|krop\w*|tablet\w*|czop\w*|saszet\w*|sztuk\w*)\b/.exec(words);

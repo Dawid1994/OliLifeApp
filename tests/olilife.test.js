@@ -28,6 +28,8 @@ test("voice: health and other entries",()=>{
   assert.equal(voice.parse("waga 7,5 kg i wzrost 68 cm",NOW).length,2);
   entry("butelka o 14 120 ml",{amount:120,time:at(30,14)});
   entry("butelka o 14:50 90 ml",{amount:90,time:at(30,14,50)});
+  entry("kąpiel o 14:10",{kind:"bath",time:at(30,14,10)});
+  entry("wykąpana wczoraj o 19",{kind:"bath",time:at(29,19)});
   entry("kupa miękka",{kind:"poop",consistency:"miękka"});
   entry("zjadła kaszkę z bananem",{type:"solid",name:"Kaszkę z bananem"});
   entry("posiłek kaszka i banan",{name:"Kaszka i banan"});
