@@ -66,25 +66,30 @@ body[data-theme="blue"] {
 
 body[data-theme="black"] {
   --app-bg: #101414;
-  --paper: #1b2221;
-  --line: #35413e;
+  --paper: #1b1f1f;
+  --line: #343a39;
   --ink: #edf3f0;
   --muted: #a4b0aa;
-  --green: #73c59a;
-  --mint: #24352c;
-  --surface-alt: #252e2c;
-  --hero-bg: #202c26;
-  --avatar-bg: #30463a;
-  --notice-bg: #2b3028;
-  --notice-color: #e5d7a8;
-  --entry-symbol-bg: #28322f;
-  --danger-bg: #432b29;
+  --green: #b7c0bc;
+  --mint: #303635;
+  --surface-alt: #272c2c;
+  --hero-bg: #1b1f1f;
+  --avatar-bg: #303635;
+  --notice-bg: #2b2e2c;
+  --notice-color: #dedfd9;
+  --entry-symbol-bg: #2b302f;
+  --danger-bg: #3b2a28;
   --danger-text: #ffc0b4;
-  --primary-text: #102017;
+  --primary-text: #101414;
   --shadow: 0 12px 35px #00000055;
 }
 
 body .app-shell { color: var(--ink); }
+body .brand-mark { width: 40px; height: 40px; border-radius: 12px; background: transparent; color: inherit; font-size: 0; overflow: hidden; }
+body .brand-face { display: block; width: 100%; height: 100%; }
+body .brand-eye { transform-box: fill-box; transform-origin: center; animation: brand-blink 7s infinite; }
+@keyframes brand-blink { 0%, 96%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.12); } }
+@media (prefers-reduced-motion: reduce) { body .brand-eye { animation: none; } }
 body .eyebrow, body .field label { color: var(--muted); }
 body .icon-button, body .date-controls button { background: var(--surface-alt); color: var(--ink); }
 body .card { background: var(--paper); border-color: var(--line); }
@@ -124,6 +129,8 @@ body .text-button, body .source-link { color: var(--green); }
 body .theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }
 body .theme-choice { margin: 0 !important; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
 body .theme-choice.active { outline: 2px solid var(--green); outline-offset: 1px; }
+body[data-theme="black"] .brand-mark img { filter: grayscale(1) brightness(.82); }
+body[data-theme="black"] .brand-face { filter: grayscale(1) brightness(.88); }
 body input[type="range"] { accent-color: var(--green); }
 body .who-chart-band { fill: var(--mint); opacity: .8; }
 body .who-chart-line { fill: none; stroke: var(--green); stroke-width: 2; }

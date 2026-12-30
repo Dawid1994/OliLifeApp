@@ -29,8 +29,18 @@
     if(!/^[A-Za-z0-9_-]{11}$/.test(id))throw new Error("Nie udało się odczytać identyfikatora filmu lub playlisty YouTube.");
     return {type:"video",id,embedUrl:`https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}`,watchUrl:`https://www.youtube.com/watch?v=${encodeURIComponent(id)}`};
   }
+  function parseSpotifyUrl(value){
+    let url;try{url=new URL(String(value||""))}catch{throw new Error("Wklej prawidłowy link Spotify.")}
+    if(url.protocol!=="https:"||url.hostname.toLowerCase()!=="open.spotify.com"||url.username||url.password||url.port)throw new Error("Dozwolone są wyłącznie linki https://open.spotify.com.");
+    const parts=url.pathname.split("/").filter(Boolean);
+    if(parts[0]?.startsWith("intl-"))parts.shift();
+    const types=["track","album","playlist","artist","show","episode"];
+    if(parts.length!==2||!types.includes(parts[0])||!/^[A-Za-z0-9]{22}$/.test(parts[1]))throw new Error("Wklej link Spotify do utworu, albumu lub playlisty z open.spotify.com.");
+    url.hash="";
+    return {type:parts[0],id:parts[1],url:url.href};
+  }
   function localDateKey(value){const d=new Date(value);if(!Number.isFinite(d.getTime()))return "";return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
-  const api={durationMs,formatDuration,napDuration,nightSleepSegments,validateNumber,normalizePhone,parseYouTubeUrl,localDateKey};
+  const api={durationMs,formatDuration,napDuration,nightSleepSegments,validateNumber,normalizePhone,parseYouTubeUrl,parseSpotifyUrl,localDateKey};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   root.BabyCore=api;
 })(typeof globalThis!=="undefined"?globalThis:this);
