@@ -46,7 +46,7 @@ Temperatura w pokoju (tylko APK) pochodzi z Home Assistant: aplikacja odczytuje 
 
 Zakładka **Rytm** pokazuje podsumowanie dnia i wykresy z wybranej liczby dni (2–180). Wszystko liczy się w telefonie, w `stats.js`. Wpis głosem lub tekstem rozumie `voice.js`; mowę zamienia na tekst usługa telefonu lub przeglądarki, a zapis zawsze wymaga potwierdzenia. APK ma też widżet „Ile minęło”, dwa kafelki szybkich ustawień i skróty ikony. Widżet zna wpisy z ostatniego otwarcia aplikacji.
 
-Testy: `node --test tests/`. Kod aplikacji na Androida jest w osobnym, prywatnym repozytorium.
+Testy: `node --test tests/olilife.test.js`. Kod aplikacji na Androida jest w osobnym, prywatnym repozytorium.
 
 Prywatna biblioteka „Nasze kołysanki” przechowuje pliki audio w Firestore rodziny (`families/{id}/lullabies`, części po 900 000 B). Dostęp mają tylko członkowie rodziny. Limity w aplikacji: 60 MB na plik i 500 MB łącznie.
 

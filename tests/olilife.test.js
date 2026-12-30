@@ -1,4 +1,4 @@
-// Run with: node --test tests/
+// Run with: node --test tests/olilife.test.js
 const test=require("node:test"),assert=require("node:assert/strict");
 const core=require("../core.js"),report=require("../report.js"),voice=require("../voice.js"),stats=require("../stats.js");
 
