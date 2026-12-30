@@ -34,7 +34,8 @@
   }
 
   async function checkForUpdate() {
-    const native = window.Capacitor?.isNativePlatform?.();
+    const native = typeof window.OliLifeUpdater?.openRelease === "function" ||
+      Boolean(window.Capacitor?.isNativePlatform?.());
     const current = window.OLILIFE_APP_VERSION;
     if (!native || !current?.versionCode || !navigator.onLine) return;
     try {
