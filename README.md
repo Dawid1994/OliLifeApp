@@ -8,7 +8,9 @@ Prześlij pliki z tego folderu do głównego katalogu repozytorium. W GitHub wyb
 
 ## Konto rodzinne i synchronizacja
 
-W zakładce **Więcej → Konto i synchronizacja** można utworzyć konto e-mail/hasło. Właściciel tworzy rodzinę i jednorazowy kod zaproszenia ważny 24 godziny; drugi rodzic tworzy własne konto i wpisuje kod. Przekazuj go prywatnie — każdy, kto go pozna, może dołączyć.
+Konto e-mail/hasło można utworzyć na pierwszym ekranie, a później zalogować się także w **Więcej → Konto i synchronizacja**. Właściciel tworzy rodzinę i jednorazowy kod zaproszenia ważny 24 godziny; drugi rodzic tworzy własne konto i wpisuje kod. Przekazuj go prywatnie — każdy, kto go pozna, może dołączyć.
+
+Na niezalogowanym urządzeniu ekran logowania pojawia się jako pierwszy. Po zalogowaniu bez rodziny można utworzyć rodzinę albo od razu wpisać kod zaproszenia. Zalogowani użytkownicy wracają bezpośrednio do dziennika. Można też pominąć logowanie i korzystać z dziennika wyłącznie lokalnie — bez synchronizacji.
 
 Przy tworzeniu rodziny aplikacja pyta osobno, czy przenieść lokalny profil i wpisy. Przy dołączaniu istniejące dane tego urządzenia są zachowywane w lokalnej kopii; można je później **dodać** do rodziny bez zastępowania jej wpisów. Nie wysyłaj pliku kopii ani danych dziecka do repozytorium.
 

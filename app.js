@@ -10,7 +10,7 @@
   function windowStartFor(start){const d=new Date(start);if(d.getHours()<19)d.setDate(d.getDate()-1);d.setHours(19,0,0,0);return d.toISOString()}
   const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const emptyState=()=>({profile:{name:"",birthDate:"",nightMorning:"08:00",growthReference:""},settings:{theme:"green"},integrations:{whatsappPhone:"",youtubeUrl:"",spotifyUrl:""},entries:[],timer:null});
-  let state=load(), selectedDate=todayKey(), tab="today", growthMetric="weight", growthMonth=null, toastTimer, youtubePlayerOpen=false,lastInviteCode="";
+  let state=load(), selectedDate=todayKey(), tab="today", growthMetric="weight", growthMonth=null, toastTimer, youtubePlayerOpen=false,lastInviteCode="",localMode=false;
   function load(){try{const raw=JSON.parse(localStorage.getItem(STORE)||"{}"),base=emptyState();return {...base,...raw,profile:{...base.profile,...raw.profile},settings:{...base.settings,...raw.settings},integrations:{...base.integrations,...raw.integrations}}}catch{return emptyState()}}
   function hasUserData(value){return Boolean(value?.entries?.length||value?.profile?.name||value?.profile?.birthDate)}
   function backupKey(uid){return `${BACKUP_PREFIX}${uid}`}
@@ -57,7 +57,28 @@
   function applyTheme(){const theme=["white","green","blue","black"].includes(state.settings?.theme)?state.settings.theme:"green";document.body.dataset.theme=theme;const colors={white:"#ffffff",green:"#edf5ef",blue:"#edf4fb",black:"#101414"};const meta=$('meta[name="theme-color"]');if(meta)meta.content=colors[theme]}
   function persistRender(){save();render()}
   function changeTab(next){if(tab==="connections"&&next!=="connections")youtubePlayerOpen=false;tab=next;$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));render();window.scrollTo({top:0,behavior:"smooth"})}
-  function render(){const main=$("#main-content");if(tab==="today")main.innerHTML=renderToday();else if(tab==="history")main.innerHTML=renderHistory();else if(tab==="growth")main.innerHTML=renderGrowth();else if(tab==="guide")main.innerHTML=renderGuide();else if(tab==="connections")main.innerHTML=renderConnections();else main.innerHTML=renderSettings()}
+  function renderAccessGate(status){
+    if(!status?.available){
+      return `${header("KONTO","OliLife","Logowanie rodzinne i synchronizacja.")}<section class="card"><div class="notice"><strong>${status?.error?"Nie udało się połączyć z Firebase":"Uruchamiam logowanie…"}</strong>${status?.error?esc(status.error):"Sprawdzam połączenie. Zapisane lokalnie wpisy pozostają na urządzeniu."}</div>${status?.error?`<button class="secondary small-button" data-access-action="local">Kontynuuj lokalnie bez synchronizacji</button>`:""}</section>`;
+    }
+    if(!status.user){
+      const error=status.error?`<div class="notice" style="margin-top:10px"><strong>Nie udało się zalogować</strong>${esc(status.error)}</div>`:"";
+      return `${header("KONTO RODZINNE","Zaloguj się do OliLife","Po zalogowaniu możesz otworzyć wspólny dziennik albo dołączyć kodem zaproszenia.")}<section class="card"><form id="cloud-auth-form"><div class="field"><label for="cloud-email">E-mail</label><input id="cloud-email" name="email" type="email" autocomplete="email" required maxlength="254"></div><div class="field"><label for="cloud-password">Hasło</label><input id="cloud-password" name="password" type="password" autocomplete="current-password" minlength="8" required></div><div class="field"><label for="cloud-confirm-password">Powtórz hasło (tylko przy tworzeniu konta)</label><input id="cloud-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8"></div><div class="button-row"><button class="primary" type="submit" data-auth-action="login">Zaloguj</button><button class="secondary" type="submit" data-auth-action="register">Utwórz konto</button></div></form><p class="muted" style="font-size:12px;margin-top:12px">Twoje dotychczasowe wpisy lokalne zostaną zachowane. Przed przeniesieniem ich do rodziny aplikacja zapyta o zgodę.</p><div style="margin-top:12px"><button class="text-button" data-access-action="local">Pomiń logowanie — używaj tylko lokalnie</button></div><p class="muted" style="font-size:12px;margin-top:4px">Bez konta dziennik zostanie tylko na tym urządzeniu i nie będzie synchronizowany.</p>${error}</section>`;
+    }
+    if(status.familyLookup)return `${header("KONTO RODZINNE","Sprawdzam rodzinę","Pobieram ustawienia konta…")}<section class="card"><div class="empty">Nie zastępuję ani nie kasuję zapisanych danych.</div></section>`;
+    if(!status.familyId){
+      const error=status.error?`<div class="notice" style="margin-top:10px"><strong>Informacja</strong>${esc(status.error)}</div>`:"";
+      return `${header("KONTO RODZINNE","Połącz z rodziną",`Zalogowano jako ${esc(status.user.email||"konto")}. Utwórz rodzinę albo wpisz kod od drugiego rodzica.`)}<section class="card"><button class="primary small-button" data-cloud-action="create-family">Utwórz rodzinę</button><form id="cloud-join-form" style="margin-top:12px"><div class="field"><label for="invite-code">Jednorazowy kod zaproszenia</label><input id="invite-code" name="code" type="text" inputmode="text" autocomplete="off" maxlength="48" required></div><button class="secondary small-button" type="submit">Dołącz do rodziny</button></form><p class="muted" style="font-size:12px;margin-top:10px">Jeśli na tym telefonie są starsze wpisy, zostaną zachowane. Przed ich przeniesieniem zapytamy Cię o zgodę.</p><button class="text-button" data-cloud-action="sign-out">Wyloguj</button>${error}</section>`;
+    }
+    return `${header("KONTO RODZINNE","Łączę wspólny dziennik","Pobieram wpisy tej rodziny…")}<section class="card"><div class="empty">Chwilę cierpliwości — nie usuwam ani nie zastępuję danych.</div></section>`;
+  }
+  function render(){
+    const main=$("#main-content"),nav=$(".bottom-nav"),profileButton=$("#profile-shortcut"),status=window.OliCloud?.getStatus();
+    const gate=Boolean(window.OliCloud&&!localMode&&(!status?.available||!status.user||!status.familyId||!status.ready));
+    if(nav)nav.hidden=gate;if(profileButton)profileButton.hidden=gate;
+    if(gate){main.innerHTML=renderAccessGate(status);return}
+    if(tab==="today")main.innerHTML=renderToday();else if(tab==="history")main.innerHTML=renderHistory();else if(tab==="growth")main.innerHTML=renderGrowth();else if(tab==="guide")main.innerHTML=renderGuide();else if(tab==="connections")main.innerHTML=renderConnections();else main.innerHTML=renderSettings();
+  }
   function header(eyebrow,title,subtitle=""){return `<div class="page-heading"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1>${subtitle?`<div class="subtitle">${subtitle}</div>`:""}</div>`}
   function datePicker(){return `<div class="date-row"><div class="date-controls"><button data-day-shift="-1" aria-label="Poprzedni dzień">‹</button><span class="date-label">${esc(dateLabel(selectedDate))}</span><button data-day-shift="1" aria-label="Następny dzień">›</button></div><input class="date-picker" id="day-picker" type="date" value="${selectedDate}" aria-label="Wybierz dzień"></div>`}
   function renderToday(){
@@ -308,7 +329,7 @@
   }
   function cloudStatusChanged(status){
     cloudStatus=status;
-    if(tab==="settings")render();
+    render();
   }
   async function handleCloudAction(action){
     const cloud=window.OliCloud,s=cloud?.getStatus();
@@ -346,6 +367,7 @@
       if(action==="sign-out"){
         saveUserBackup(s.user.uid,state,true);
         await cloud.signOut();
+        localMode=false;
         state=emptyState();localStorage.removeItem(STORE);save(false);render();
         notify("Wylogowano. Kopia lokalnych danych została zachowana na tym urządzeniu.");
       }
@@ -362,6 +384,7 @@
           if(data.password.length<8)throw new Error("Hasło musi mieć co najmniej 8 znaków.");
           await cloud.signUp(data.email,data.password);notify("Utworzono konto.");
         }else{await cloud.signIn(data.email,data.password);notify("Zalogowano.");}
+        localMode=false;render();
       }catch(error){notify(error.message||"Nie udało się zalogować.")}
       return true;
     }
@@ -413,6 +436,7 @@
   document.addEventListener("click",ev=>{
     const tabBtn=ev.target.closest("[data-tab]");if(tabBtn){changeTab(tabBtn.dataset.tab);return}
     const link=ev.target.closest("[data-tab-link]");if(link){changeTab(link.dataset.tabLink);return}
+    const local=ev.target.closest("[data-access-action='local']");if(local){localMode=true;render();return}
     const cloud=ev.target.closest("[data-cloud-action]");if(cloud){handleCloudAction(cloud.dataset.cloudAction);return}
     const spotify=ev.target.closest("[data-spotify-open]");if(spotify){const url=spotify.dataset.spotifyOpen;if(window.OliLifeUpdater?.openSpotify)window.OliLifeUpdater.openSpotify(url);else window.open(url,"_blank","noopener");return}
     const theme=ev.target.closest("[data-theme-choice]");if(theme){const value=theme.dataset.themeChoice;if(["white","green","blue","black"].includes(value)){state.settings={...state.settings,theme:value};applyTheme();persistRender()}return}

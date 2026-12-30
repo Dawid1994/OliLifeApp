@@ -1,7 +1,7 @@
 (() => {
   const clone = value => JSON.parse(JSON.stringify(value));
   const emptyProfile = () => ({name:"",birthDate:"",nightMorning:"08:00",growthReference:""});
-  const status = {available:false,user:null,familyId:null,role:null,ready:false,error:"",persistence:"pending"};
+  const status = {available:false,user:null,familyId:null,role:null,familyLookup:false,ready:false,error:"",persistence:"pending"};
   let auth=null, db=null, callbacks={}, stopProfile=null, stopEntries=null;
   let lastSnapshot=null, generation=0, writeQueue=Promise.resolve();
 
@@ -56,12 +56,13 @@
   }
   async function loadFamilyForUser(user){
     clearFamilyListeners();
-    status.user=user;status.role=null;status.error="";emitStatus();
+    status.user=user;status.role=null;status.familyLookup=Boolean(user);status.error="";emitStatus();
     if(!user)return;
     try{
       const membership=await db.collection("users").doc(user.uid).get();
       if(!status.user||status.user.uid!==user.uid)return;
       const familyId=membership.exists?membership.data().familyId:null;
+      status.familyLookup=false;
       if(familyId){
         status.familyId=familyId;
         const member=await docPath(familyId).collection("members").doc(user.uid).get();
@@ -69,7 +70,7 @@
         status.role=member.exists?member.data().role:null;
         watchFamily(familyId);
       }else emitStatus();
-    }catch(error){status.error=cleanError(error);emitStatus()}
+    }catch(error){status.familyLookup=false;status.error=cleanError(error);emitStatus()}
   }
   function init(handlers={}){
     callbacks=handlers;
