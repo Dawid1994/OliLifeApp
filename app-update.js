@@ -38,7 +38,7 @@
     const current = window.OLILIFE_APP_VERSION;
     if (!native || !current?.versionCode || !navigator.onLine) return;
     try {
-      const response = await fetch(releaseApi, {
+      const response = await fetch(`${releaseApi}?_=${Date.now()}`, {
         cache: "no-store",
         headers: { Accept: "application/vnd.github+json" }
       });
