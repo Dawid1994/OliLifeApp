@@ -1,0 +1,139 @@
+body {
+  min-height: 100vh;
+  background: var(--app-bg);
+  color: var(--ink);
+}
+
+body[data-theme="white"] {
+  --app-bg: #ffffff;
+  --paper: #ffffff;
+  --line: #e4e9e6;
+  --ink: #263a33;
+  --muted: #737f79;
+  --green: #466a5d;
+  --mint: #e8f0ea;
+  --surface-alt: #f2f5f3;
+  --hero-bg: #eef4ef;
+  --avatar-bg: #dce9df;
+  --notice-bg: #f5f0e5;
+  --notice-color: #716346;
+  --entry-symbol-bg: #f2f0e9;
+  --danger-bg: #fbebe7;
+  --danger-text: #9e4f40;
+  --primary-text: #ffffff;
+  --shadow: 0 12px 35px #2546380c;
+}
+
+body[data-theme="green"] {
+  --app-bg: #edf5ef;
+  --paper: #fbfefb;
+  --line: #dce8df;
+  --ink: #233c38;
+  --muted: #65796e;
+  --green: #3e7055;
+  --mint: #e2efe5;
+  --surface-alt: #eaf2ec;
+  --hero-bg: #dfece2;
+  --avatar-bg: #cfe2d4;
+  --notice-bg: #f3f0e3;
+  --notice-color: #6d6246;
+  --entry-symbol-bg: #edf3ee;
+  --danger-bg: #fbebe7;
+  --danger-text: #9e4f40;
+  --primary-text: #ffffff;
+  --shadow: 0 12px 35px #25463810;
+}
+
+body[data-theme="blue"] {
+  --app-bg: #edf4fb;
+  --paper: #fbfdff;
+  --line: #d9e5f0;
+  --ink: #25384a;
+  --muted: #687b8f;
+  --green: #356e9f;
+  --mint: #e1edf7;
+  --surface-alt: #eaf2f9;
+  --hero-bg: #dceaf6;
+  --avatar-bg: #c9deef;
+  --notice-bg: #edf2f7;
+  --notice-color: #52677a;
+  --entry-symbol-bg: #eaf2f8;
+  --danger-bg: #fbebe7;
+  --danger-text: #9e4f40;
+  --primary-text: #ffffff;
+  --shadow: 0 12px 35px #19395710;
+}
+
+body[data-theme="black"] {
+  --app-bg: #101414;
+  --paper: #1b2221;
+  --line: #35413e;
+  --ink: #edf3f0;
+  --muted: #a4b0aa;
+  --green: #73c59a;
+  --mint: #24352c;
+  --surface-alt: #252e2c;
+  --hero-bg: #202c26;
+  --avatar-bg: #30463a;
+  --notice-bg: #2b3028;
+  --notice-color: #e5d7a8;
+  --entry-symbol-bg: #28322f;
+  --danger-bg: #432b29;
+  --danger-text: #ffc0b4;
+  --primary-text: #102017;
+  --shadow: 0 12px 35px #00000055;
+}
+
+body .app-shell { color: var(--ink); }
+body .eyebrow, body .field label { color: var(--muted); }
+body .icon-button, body .date-controls button { background: var(--surface-alt); color: var(--ink); }
+body .card { background: var(--paper); border-color: var(--line); }
+body .hero-card { background: var(--hero-bg); color: var(--ink); }
+body .baby-line p { color: var(--muted); }
+body .avatar { background: var(--avatar-bg); }
+body .summary-cell { background: var(--surface-alt); }
+body .quick-button { background: var(--paper); border-color: var(--line); color: var(--ink); }
+body .quick-icon, body .entry-symbol { background: var(--entry-symbol-bg); }
+body .entry { border-color: var(--line); }
+body .summary-cell span, body .mini-action { color: var(--muted); }
+body .timer-card { background: var(--surface-alt); }
+body .primary { background: var(--green); color: var(--primary-text); }
+body .secondary { background: var(--surface-alt); color: var(--ink); }
+body .danger { background: var(--danger-bg); color: var(--danger-text); }
+body .bottom-nav { background: var(--paper); border-color: var(--line); }
+body .nav-item.active span { background: var(--mint); }
+body .notice { background: var(--notice-bg); color: var(--notice-color); }
+body .field input, body .field textarea, body .field select {
+  background: var(--paper);
+  border-color: var(--line);
+  color: var(--ink);
+}
+body .modal { background: var(--paper); color: var(--ink); }
+body .modal-close { background: var(--surface-alt); color: var(--ink); }
+body .metric-switch { background: var(--surface-alt); }
+body .metric-switch button { color: var(--muted); }
+body .metric-switch button.active { background: var(--paper); color: var(--green); }
+body .guide-number { background: var(--mint); color: var(--green); }
+body .guide-step { border-color: var(--line); }
+body .guide-step p { color: var(--muted); }
+body .chart-line { stroke: var(--green); }
+body .chart-dot { fill: var(--paper); stroke: var(--green); }
+body .chip { background: var(--mint); color: var(--green); }
+body .empty, body .muted, body .chart-label { color: var(--muted); fill: var(--muted); }
+body .text-button, body .source-link { color: var(--green); }
+body .theme-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 10px; }
+body .theme-choice { margin: 0 !important; border: 1px solid var(--line); background: var(--paper); color: var(--ink); }
+body .theme-choice.active { outline: 2px solid var(--green); outline-offset: 1px; }
+body input[type="range"] { accent-color: var(--green); }
+body .who-chart-band { fill: var(--mint); opacity: .8; }
+body .who-chart-line { fill: none; stroke: var(--green); stroke-width: 2; }
+body .who-chart-median { fill: none; stroke: var(--green); stroke-width: 3; }
+body .who-chart-cursor { stroke: var(--coral); stroke-width: 2; stroke-dasharray: 4 4; }
+body .who-chart-point { fill: var(--coral); stroke: var(--paper); stroke-width: 2; }
+body .who-chart-label { fill: var(--muted); font-size: 10px; }
+body .chart > line { stroke: var(--line); }
+body .who-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; color: var(--muted); font-size: 11px; }
+body .who-legend span { display: inline-flex; align-items: center; gap: 6px; }
+body .who-legend i { width: 15px; height: 3px; border-radius: 2px; background: var(--green); }
+body .who-legend i.band { height: 9px; background: var(--mint); border: 1px solid var(--green); }
+body .theme-choice:focus-visible, body input[type="range"]:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }

@@ -65,16 +65,19 @@ service cloud.firestore {
       }
 
       match /shared/{documentId} {
+        // growthReference is an optional UI choice for the WHO chart.
         allow get, list: if isMember(familyId);
         allow create, update: if isMember(familyId) &&
           documentId == 'profile' &&
-          request.resource.data.keys().hasOnly(['name', 'birthDate', 'nightMorning']) &&
+          request.resource.data.keys().hasOnly(['name', 'birthDate', 'nightMorning', 'growthReference']) &&
           request.resource.data.name is string &&
           request.resource.data.name.size() <= 100 &&
           request.resource.data.birthDate is string &&
           request.resource.data.birthDate.size() <= 10 &&
           request.resource.data.nightMorning is string &&
-          request.resource.data.nightMorning.size() <= 5;
+          request.resource.data.nightMorning.size() <= 5 &&
+          (!request.resource.data.keys().hasAny(['growthReference']) ||
+            request.resource.data.growthReference in ['', 'girls', 'boys']);
         allow delete: if false;
       }
 

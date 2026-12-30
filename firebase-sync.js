@@ -1,6 +1,6 @@
 (() => {
   const clone = value => JSON.parse(JSON.stringify(value));
-  const emptyProfile = () => ({name:"",birthDate:"",nightMorning:"08:00"});
+  const emptyProfile = () => ({name:"",birthDate:"",nightMorning:"08:00",growthReference:""});
   const status = {available:false,user:null,familyId:null,role:null,ready:false,error:"",persistence:"pending"};
   let auth=null, db=null, callbacks={}, stopProfile=null, stopEntries=null;
   let lastSnapshot=null, generation=0, writeQueue=Promise.resolve();

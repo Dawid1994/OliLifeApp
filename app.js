@@ -9,9 +9,9 @@
   const iso=(v)=>new Date(v).toISOString();
   function windowStartFor(start){const d=new Date(start);if(d.getHours()<19)d.setDate(d.getDate()-1);d.setHours(19,0,0,0);return d.toISOString()}
   const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const emptyState=()=>({profile:{name:"",birthDate:"",nightMorning:"08:00"},integrations:{whatsappPhone:"",youtubeUrl:""},entries:[],timer:null});
-  let state=load(), selectedDate=todayKey(), tab="today", growthMetric="weight", toastTimer, youtubePlayerOpen=false,lastInviteCode="";
-  function load(){try{const raw=JSON.parse(localStorage.getItem(STORE)||"{}"),base=emptyState();return {...base,...raw,profile:{...base.profile,...raw.profile},integrations:{...base.integrations,...raw.integrations}}}catch{return emptyState()}}
+  const emptyState=()=>({profile:{name:"",birthDate:"",nightMorning:"08:00",growthReference:""},settings:{theme:"green"},integrations:{whatsappPhone:"",youtubeUrl:""},entries:[],timer:null});
+  let state=load(), selectedDate=todayKey(), tab="today", growthMetric="weight", growthMonth=null, toastTimer, youtubePlayerOpen=false,lastInviteCode="";
+  function load(){try{const raw=JSON.parse(localStorage.getItem(STORE)||"{}"),base=emptyState();return {...base,...raw,profile:{...base.profile,...raw.profile},settings:{...base.settings,...raw.settings},integrations:{...base.integrations,...raw.integrations}}}catch{return emptyState()}}
   function hasUserData(value){return Boolean(value?.entries?.length||value?.profile?.name||value?.profile?.birthDate)}
   function backupKey(uid){return `${BACKUP_PREFIX}${uid}`}
   function saveUserBackup(uid,value,overwrite=false){if(!uid||!hasUserData(value))return;const key=backupKey(uid);if(overwrite||!localStorage.getItem(key)){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}}
@@ -24,15 +24,44 @@
   function localKeyFromDateTime(value){return BabyCore.localDateKey(value)}
   function entryDate(e){if(e.kind==="night"&&e.end)return localKeyFromDateTime(e.end);return localKeyFromDateTime(e.time||e.start||e.measuredAt)}
   function entriesForDay(day){return state.entries.filter(e=>entryDate(e)===day)}
+  function nightSessionsForDay(day){return state.entries.filter(e=>e.kind==="night"&&[e.start,e.end,...(e.events||[]).map(x=>x.at)].filter(Boolean).some(value=>localKeyFromDateTime(value)===day)).sort((a,b)=>new Date(b.start)-new Date(a.start))}
+  function timelineForDay(day){
+    const items=[];
+    for(const entry of state.entries){
+      if(entry.kind==="night"){
+        if(localKeyFromDateTime(entry.start)===day)items.push({type:"night",eventType:"start",entry,time:entry.start});
+        for(const event of entry.events||[])if(localKeyFromDateTime(event.at)===day)items.push({type:"night",eventType:event.type,entry,time:event.at});
+        if(entry.end&&localKeyFromDateTime(entry.end)===day)items.push({type:"night",eventType:"end",entry,time:entry.end});
+      }else if(entry.kind==="nap"){
+        if(localKeyFromDateTime(entry.start)===day)items.push({type:"nap-start",entry,time:entry.start});
+        if(localKeyFromDateTime(entry.end)===day)items.push({type:"nap-end",entry,time:entry.end});
+      }else{
+        const time=entry.time||entry.measuredAt;
+        if(time&&localKeyFromDateTime(time)===day)items.push({type:"entry",entry,time});
+      }
+    }
+    return items.sort((a,b)=>new Date(a.time)-new Date(b.time));
+  }
+  function timelineDates(){
+    const days=new Set();
+    for(const entry of state.entries){
+      const values=entry.kind==="night"?[entry.start,entry.end,...(entry.events||[]).map(x=>x.at)]:entry.kind==="nap"?[entry.start,entry.end]:[entry.time||entry.measuredAt];
+      for(const value of values.filter(Boolean)){const day=localKeyFromDateTime(value);if(day)days.add(day)}
+    }
+    return [...days].sort().reverse();
+  }
   function sorted(list){return [...list].sort((a,b)=>new Date(b.time||b.start||b.measuredAt)-new Date(a.time||a.start||a.measuredAt))}
   function ageLabel(birth){if(!birth)return "Dodaj datę urodzenia";const days=Math.floor((new Date(`${todayKey()}T12:00:00`)-new Date(`${birth}T12:00:00`))/86400000);if(days<0)return "Data urodzenia jest w przyszłości";const months=Math.floor(days/30.4375);return months<2?`${days} dni`:`${Math.floor(months/12)?`${Math.floor(months/12)} r. `:""}${months%12} mies.`}
+  function ageMonthsOnDate(birth,value=new Date()){if(!birth)return null;const b=new Date(`${birth}T12:00:00`),d=new Date(value);if(!Number.isFinite(b.getTime())||!Number.isFinite(d.getTime())||d<b)return null;let months=(d.getFullYear()-b.getFullYear())*12+d.getMonth()-b.getMonth();if(d.getDate()<b.getDate())months--;return Math.max(0,months)}
+  function ageMonthsPrecise(birth,value){if(!birth)return null;const b=new Date(`${birth}T00:00:00`).getTime(),d=new Date(value).getTime();return Number.isFinite(b)&&Number.isFinite(d)&&d>=b?(d-b)/(86400000*30.4375):null}
+  function applyTheme(){const theme=["white","green","blue","black"].includes(state.settings?.theme)?state.settings.theme:"green";document.body.dataset.theme=theme;const colors={white:"#ffffff",green:"#edf5ef",blue:"#edf4fb",black:"#101414"};const meta=$('meta[name="theme-color"]');if(meta)meta.content=colors[theme]}
   function persistRender(){save();render()}
   function changeTab(next){if(tab==="connections"&&next!=="connections")youtubePlayerOpen=false;tab=next;$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));render();window.scrollTo({top:0,behavior:"smooth"})}
   function render(){const main=$("#main-content");if(tab==="today")main.innerHTML=renderToday();else if(tab==="history")main.innerHTML=renderHistory();else if(tab==="growth")main.innerHTML=renderGrowth();else if(tab==="guide")main.innerHTML=renderGuide();else if(tab==="connections")main.innerHTML=renderConnections();else main.innerHTML=renderSettings()}
   function header(eyebrow,title,subtitle=""){return `<div class="page-heading"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1>${subtitle?`<div class="subtitle">${subtitle}</div>`:""}</div>`}
   function datePicker(){return `<div class="date-row"><div class="date-controls"><button data-day-shift="-1" aria-label="Poprzedni dzień">‹</button><span class="date-label">${esc(dateLabel(selectedDate))}</span><button data-day-shift="1" aria-label="Następny dzień">›</button></div><input class="date-picker" id="day-picker" type="date" value="${selectedDate}" aria-label="Wybierz dzień"></div>`}
   function renderToday(){
-    const list=entriesForDay(selectedDate), feeds=list.filter(e=>e.kind==="feed"), bottles=feeds.filter(e=>e.type==="bottle"), solids=feeds.filter(e=>e.type==="solid"), water=list.filter(e=>e.kind==="water"), poop=list.filter(e=>e.kind==="poop"), naps=list.filter(e=>e.kind==="nap"), night=list.find(e=>e.kind==="night");
+    const list=entriesForDay(selectedDate).filter(e=>e.kind!=="night"), nights=nightSessionsForDay(selectedDate), feeds=list.filter(e=>e.kind==="feed"), bottles=feeds.filter(e=>e.type==="bottle"), solids=feeds.filter(e=>e.type==="solid"), water=list.filter(e=>e.kind==="water"), poop=list.filter(e=>e.kind==="poop"), naps=list.filter(e=>e.kind==="nap"), night=nights.find(e=>!e.end)||nights[0];
     const nightMath=night?BabyCore.nightSleepSegments(night):null;
     return `${header("WSPÓLNY DZIENNIK",`Dzień dobry${state.profile.name?`, ${esc(state.profile.name)}`:""}`,"Małe chwile, zapisane razem.")}${datePicker()}
     <section class="card hero-card"><div class="baby-line"><div class="avatar">♡</div><div><h2>${esc(state.profile.name||"Wasze dziecko")}</h2><p>${esc(ageLabel(state.profile.birthDate))}</p></div><button class="text-button" data-action="profile" style="margin-left:auto">Edytuj profil</button></div>
@@ -57,7 +86,7 @@
       <div class="entry"><span class="entry-symbol">☾</span><div class="entry-text"><strong>${night?night.end?"Sen nocny":"Sen nocny trwa":"Brak wpisu o śnie nocnym"}</strong><small>${nightMath?`${nightMath.windowMs===null?"":`okno 19:00–${esc(state.profile.nightMorning||"08:00")} · minęło ${BabyCore.formatDuration(nightMath.windowMs)} · `}łączny sen ${BabyCore.formatDuration(nightMath.totalSleepMs)} · ${nightMath.wakeCount} pobudek${nightMath.active?" · dziecko oznaczone jako śpiące":""}${nightMath.segments.length?`<br>Odcinki snu: ${nightMath.segments.map((seg,i)=>`${i+1}. ${timeLabel(seg.start)}–${timeLabel(seg.end)} (${BabyCore.formatDuration(seg.duration)})`).join(" · ")}`:""}`:"Nie zakładamy snu bez wpisu rodzica."}${night?.events?.length?`<br>${night.events.map(ev=>`${ev.type==="wake"?"Pobudka":ev.type==="resleep"?"Zaśnięcie ponownie":"Karmienie"} ${timeLabel(ev.at)}`).join(" · ")}`:""}</small></div></div>
     </div></section>
     <div class="section-title"><h2>Oś dnia</h2><button class="text-button" data-tab-link="history">Historia</button></div>
-    <section class="card">${renderEntries(list.filter(e=>e.kind!=="night"))}</section>`;
+     <section class="card">${renderTimeline(timelineForDay(selectedDate))}</section>`;
   }
   function timerCard(){const t=state.timer;if(!t)return `<section class="card timer-card"><div class="section-title" style="margin:0 0 7px"><h2>Stoper drzemki</h2><span class="chip">uruchamiasz ręcznie</span></div><p class="subtitle">Stoper nie włącza się sam. Zapisuje tylko czas, który świadomie odmierzysz.</p><button class="primary" data-action="timer-start">Start drzemki</button></section>`;
     const elapsed=t.accumulated+(t.running?Date.now()-t.segmentStarted:0);return `<section class="card timer-card"><div class="section-title" style="margin:0"><h2>Stoper drzemki</h2><span class="chip">${t.running?"odlicza":"pauza"}</span></div><div class="timer-display" id="timer-display">${BabyCore.formatDuration(elapsed)}</div><div class="button-row">${t.running?`<button class="secondary" data-action="timer-pause">Pauza</button>`:`<button class="primary" data-action="timer-resume">Wznów</button>`}<button class="secondary" data-action="timer-finish">Zakończ i zapisz</button></div></section>`}
@@ -70,14 +99,70 @@
     if(e.kind==="measurement")return `${e.weight?`${e.weight} kg`:""}${e.weight&&e.height?" · ":""}${e.height?`${e.height} cm`:""}${e.note?` · ${esc(e.note)}`:""}`;
     return e.kind==="night"?`Sen nocny · ${e.end?"zakończony":"trwa"}`:"";
   }
-  function renderEntries(items){if(!items.length)return `<div class="empty">Jeszcze nic tu nie zapisano.</div>`;return `<div class="entry-list">${sorted(items).map(e=>`<div class="entry"><span class="entry-time">${timeLabel(e.time||e.start||e.measuredAt)}</span><span class="entry-symbol">${e.kind==="feed"?(e.type==="bottle"?"🍼":"🥣"):({water:"💧",poop:"☀",nap:"☁",measurement:"↗",night:"☾"}[e.kind]||"•")}</span><div class="entry-text"><strong>${kindName(e)}</strong><small>${entryDescription(e)}</small></div><div class="entry-actions"><button class="mini-action" data-edit="${esc(e.id)}" aria-label="Edytuj ${kindName(e)}">✎</button><button class="mini-action" data-delete="${esc(e.id)}" aria-label="Usuń ${kindName(e)}">×</button></div></div>`).join("")}</div>`}
+  function renderEntryRow(e,time=e.time||e.start||e.measuredAt){
+    const name=kindName(e),symbol=e.kind==="feed"?(e.type==="bottle"?"🍼":"🥣"):({water:"💧",poop:"☀",nap:"☁",measurement:"↗",night:"☾"}[e.kind]||"•");
+    return `<div class="entry"><span class="entry-time">${timeLabel(time)}</span><span class="entry-symbol">${symbol}</span><div class="entry-text"><strong>${name}</strong><small>${entryDescription(e)}</small></div><div class="entry-actions"><button class="mini-action" data-edit="${esc(e.id)}" aria-label="Edytuj ${name}">✎</button><button class="mini-action" data-delete="${esc(e.id)}" aria-label="Usuń ${name}">×</button></div></div>`;
+  }
+  function renderEntries(items){if(!items.length)return `<div class="empty">Jeszcze nic tu nie zapisano.</div>`;return `<div class="entry-list">${sorted(items).map(e=>renderEntryRow(e)).join("")}</div>`}
+  function renderTimeline(items){
+    if(!items.length)return `<div class="empty">Jeszcze nic tu nie zapisano.</div>`;
+    const labels={start:["Rozpoczęto sen nocny","☾"],wake:["Pobudka","☀"],resleep:["Ponowne zaśnięcie","☾"],feed:["Karmienie nocne","🍼"],end:["Zakończono sen nocny","☾"]};
+    return `<div class="entry-list">${items.map(item=>{
+      if(item.type==="entry")return renderEntryRow(item.entry,item.time);
+      if(item.type==="nap-start"||item.type==="nap-end"){
+        const start=item.type==="nap-start",title=start?"Początek drzemki":"Koniec drzemki",detail=start?"Oznaczono początek":`Czas trwania: ${BabyCore.formatDuration(Number(item.entry.durationMs)||0)}`,actions=start?`<div class="entry-actions"><button class="mini-action" data-edit="${esc(item.entry.id)}" aria-label="Edytuj drzemkę">✎</button><button class="mini-action" data-delete="${esc(item.entry.id)}" aria-label="Usuń drzemkę">×</button></div>`:"";
+        return `<div class="entry"><span class="entry-time">${timeLabel(item.time)}</span><span class="entry-symbol">☁</span><div class="entry-text"><strong>${title}</strong><small>${detail}${item.entry.note?` · ${esc(item.entry.note)}`:""}</small></div>${actions}</div>`;
+      }
+      const [title,symbol]=labels[item.eventType]||["Zdarzenie snu","☾"],actions=item.eventType==="start"?`<div class="entry-actions"><button class="mini-action" data-edit="${esc(item.entry.id)}" aria-label="Edytuj sen nocny">✎</button><button class="mini-action" data-delete="${esc(item.entry.id)}" aria-label="Usuń sen nocny">×</button></div>`:"";
+      return `<div class="entry"><span class="entry-time">${timeLabel(item.time)}</span><span class="entry-symbol">${symbol}</span><div class="entry-text"><strong>${title}</strong><small>${item.eventType==="start"?"Początek zapisu snu":item.eventType==="end"?"Koniec zapisu snu":"Zapisano przez rodzica"}</small></div>${actions}</div>`;
+    }).join("")}</div>`;
+  }
   function lastBottleAmount(){const e=sorted(state.entries.filter(x=>x.kind==="feed"&&x.type==="bottle"))[0];return e?.amount||""}
-  function renderHistory(){const dates=[...new Set(state.entries.map(entryDate).filter(Boolean))].sort().reverse();if(!dates.includes(selectedDate))dates.unshift(selectedDate);const shared=Boolean(cloudStatus.familyId);return `${header("WSPOMNIENIA","Historia","Wybierz dzień i zobacz zapisane chwile.")}${datePicker()}<div class="notice"><strong>${shared?"Wspólny dziennik":"Dane lokalne"}</strong>${shared?"Wpisy są synchronizowane z rodziną przez internet. Zmiany zapisane offline wyślą się po odzyskaniu połączenia.":"Wpisy są tylko na tym urządzeniu, dopóki nie zalogujesz się i nie połączysz z rodziną. Możesz wyeksportować kopię w ustawieniach."}</div>${dates.map(day=>`<div class="history-date">${esc(dateLabel(day))} <span class="muted" style="font-size:12px;font-weight:400">${day}</span></div><section class="card">${renderEntries(entriesForDay(day))}</section>`).join("")}`}
+  function renderHistory(){const dates=timelineDates();if(!dates.includes(selectedDate))dates.unshift(selectedDate);const shared=Boolean(cloudStatus.familyId);return `${header("WSPOMNIENIA","Historia","Wybierz dzień i zobacz wszystkie zapisane zdarzenia.")}${datePicker()}<div class="notice"><strong>${shared?"Wspólny dziennik":"Dane lokalne"}</strong>${shared?"Wpisy są synchronizowane z rodziną przez internet. Zmiany zapisane offline wyślą się po odzyskaniu połączenia.":"Wpisy są tylko na tym urządzeniu, dopóki nie zalogujesz się i nie połączysz z rodziną. Możesz wyeksportować kopię w ustawieniach."}</div>${dates.map(day=>`<div class="history-date">${esc(dateLabel(day))} <span class="muted" style="font-size:12px;font-weight:400">${day}</span></div><section class="card">${renderTimeline(timelineForDay(day))}</section>`).join("")}`}
   function renderGrowth(){
     const ms=sorted(state.entries.filter(e=>e.kind==="measurement")).reverse();
-    return `${header("ROZWÓJ","Pomiary","Historia zmian — bez ocen i wniosków medycznych.")}<div class="notice"><strong>Same pomiary nie są diagnozą</strong>Interpretację wzrastania zostaw pediatrze. Wykres pokazuje wyłącznie zapisane przez Ciebie dane i ich zakres.</div>
-    <div class="section-title"><h2>Zmiany w czasie</h2></div><section class="card"><div class="metric-switch"><button data-metric="weight" class="${growthMetric==="weight"?"active":""}">Waga · kg</button><button data-metric="height" class="${growthMetric==="height"?"active":""}">Wzrost · cm</button></div>${drawChart(ms,growthMetric)}</section>
+    const currentMonth=state.profile.birthDate?Math.min(60,ageMonthsOnDate(state.profile.birthDate)??0):0;
+    if(growthMonth===null)growthMonth=currentMonth;
+    growthMonth=Math.max(0,Math.min(60,growthMonth));
+    const sex=state.profile.growthReference;
+    return `${header("ROZWÓJ","Wzrost i żywienie","Siatka WHO, zapisane pomiary i ogólne wskazówki według wieku.")}<div class="notice"><strong>To punkt odniesienia, nie odpowiedź „ile powinno ważyć”</strong>Tempo wzrastania ocenia się z całej siatki pomiarów, wieku, długości ciała i stanu zdrowia. Mediana i zakres WHO nie są celem ani diagnozą. Wątpliwości omów z pediatrą.</div>
+    <section class="card"><div class="section-title" style="margin-top:0"><h2>Orientacyjna masa ciała · WHO 0–5 lat</h2></div><p class="muted" style="font-size:12px">Wybierz siatkę referencyjną. Zaznaczone punkty to pomiary zapisane w OliLife.</p><div class="metric-switch"><button data-who-sex="girls" class="${sex==="girls"?"active":""}">Siatka dziewczynek</button><button data-who-sex="boys" class="${sex==="boys"?"active":""}">Siatka chłopców</button></div>
+      <div class="field"><label for="who-month-slider">Wiek na wykresie: <strong id="who-age-readout">${esc(monthAgeLabel(growthMonth))}</strong></label><input id="who-month-slider" type="range" min="0" max="60" step="1" value="${growthMonth}" aria-label="Wiek dziecka w miesiącach"></div>
+      <div id="who-weight-chart">${sex?drawWhoWeightChart(sex,growthMonth,ms):`<div class="empty">Wybierz siatkę WHO, aby zobaczyć zakres odniesienia.</div>`}</div>
+      ${sex?`<div class="who-legend"><span><i class="band"></i>zakres od −2 do +2 SD</span><span><i></i>mediana</span><span><i style="background:#d88972"></i>zapisany pomiar</span></div><div class="notice" style="margin-top:12px"><strong>${esc(monthAgeLabel(growthMonth))}: orientacyjna siatka WHO</strong><span id="who-weight-description">${whoWeightDescription(sex,growthMonth)}</span></div>`:`<div class="notice" style="margin-top:12px"><strong>Wybór siatki</strong>WHO publikuje osobne siatki dla dziewczynek i chłopców. Wybór zapisze się w profilu rodziny.</div>`}
+      <div class="section-title"><h2>Jedzenie i częstotliwość posiłków</h2></div><div id="who-food-guidance">${foodGuidance(growthMonth)}</div>
+      <p class="muted" style="font-size:11px;line-height:1.55;margin-top:12px">Siatka: WHO Child Growth Standards, weight-for-age z-scores, 0–5 years. Częstotliwość posiłków to ogólna wskazówka dotycząca pokarmów uzupełniających, nie liczba wszystkich karmień mlekiem. Wcześniactwo, choroby, alergie lub trudności z jedzeniem wymagają indywidualnej porady.</p>
+      <p style="font-size:11px"><a class="source-link" href="https://www.who.int/tools/child-growth-standards/standards/weight-for-age" target="_blank" rel="noopener">WHO: tabele i siatki weight-for-age</a> · <a class="source-link" href="https://www.who.int/publications/i/item/9789240081864" target="_blank" rel="noopener">WHO: zalecenia żywienia uzupełniającego 6–23 mies.</a></p>
+    </section>
+    <div class="section-title"><h2>Moje pomiary</h2></div><section class="card"><div class="metric-switch"><button data-metric="weight" class="${growthMetric==="weight"?"active":""}">Waga · kg</button><button data-metric="height" class="${growthMetric==="height"?"active":""}">Wzrost · cm</button></div>${drawChart(ms,growthMetric)}</section>
     <div class="section-title"><h2>Historia pomiarów</h2><button class="primary small-button" data-action="measurement">+ Dodaj</button></div><section class="card">${renderEntries(ms)}</section>`;
+  }
+  function monthAgeLabel(month){if(month===0)return "0 mies.";if(month<12)return `${month} ${month===1?"miesiąc":month<5?"miesiące":"miesięcy"}`;const years=Math.floor(month/12),months=month%12;return `${years} ${years===1?"rok":years<5?"lata":"lat"}${months?` i ${months} mies.`:""}`}
+  function kgLabel(value){return Number(value).toLocaleString("pl-PL",{minimumFractionDigits:1,maximumFractionDigits:1})}
+  function whoWeightDescription(sex,month){
+    const point=window.WHO_WEIGHT_FOR_AGE?.[sex]?.[month];
+    if(!point)return "Brak danych dla wybranego wieku.";
+    return `Mediana: ${kgLabel(point.median)} kg. Zakres siatki od −2 SD do +2 SD: ${kgLabel(point.minus2)}–${kgLabel(point.plus2)} kg. To granice referencyjne WHO, a nie indywidualna norma ani zalecana waga.`;
+  }
+  function drawWhoWeightChart(sex,selectedMonth,measurements){
+    const data=window.WHO_WEIGHT_FOR_AGE?.[sex];
+    if(!Array.isArray(data)||data.length!==61)return `<div class="empty">Nie udało się załadować siatki WHO.</div>`;
+    const w=340,h=205,left=34,right=8,top=10,bottom=25,plotW=w-left-right,plotH=h-top-bottom,maxKg=32;
+    const x=m=>left+(m/60)*plotW,y=kg=>top+((maxKg-kg)/maxKg)*plotH;
+    const upper=data.map(p=>`${x(p.month)},${y(p.plus2)}`).join(" "),lower=[...data].reverse().map(p=>`${x(p.month)},${y(p.minus2)}`).join(" ");
+    const pathFor=key=>data.map((p,i)=>`${i?"L":"M"}${x(p.month)},${y(p[key])}`).join(" ");
+    const monthLines=[0,6,12,24,36,48,60].map(m=>`<line x1="${x(m)}" y1="${top}" x2="${x(m)}" y2="${h-bottom}" stroke="var(--line)" stroke-width="1"/><text class="who-chart-label" x="${x(m)}" y="${h-5}" text-anchor="middle">${m}</text>`).join("");
+    const weightLines=[0,10,20,30].map(kg=>`<line x1="${left}" y1="${y(kg)}" x2="${w-right}" y2="${y(kg)}" stroke="var(--line)" stroke-width="1"/><text class="who-chart-label" x="${left-5}" y="${y(kg)+3}" text-anchor="end">${kg}</text>`).join("");
+    const birth=state.profile.birthDate;
+    const dots=(measurements||[]).filter(e=>Number(e.weight)>0&&birth).map(e=>({e,month:ageMonthsPrecise(birth,e.measuredAt)})).filter(p=>p.month!==null&&p.month>=0&&p.month<=60).map(p=>`<circle class="who-chart-point" cx="${x(p.month)}" cy="${y(Number(p.e.weight))}" r="4"><title>${esc(localKeyFromDateTime(p.e.measuredAt))}: ${esc(p.e.weight)} kg</title></circle>`).join("");
+    return `<svg class="chart who-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="Siatka referencyjna WHO masy ciała od 0 do 60 miesięcy"><g>${monthLines}${weightLines}</g><polygon class="who-chart-band" points="${upper} ${lower}"/><path class="who-chart-line" d="${pathFor("minus2")}"/><path class="who-chart-median" d="${pathFor("median")}"/><path class="who-chart-line" d="${pathFor("plus2")}"/><line class="who-chart-cursor" x1="${x(selectedMonth)}" y1="${top}" x2="${x(selectedMonth)}" y2="${h-bottom}"/>${dots}<text class="who-chart-label" x="${w-right}" y="${h-5}" text-anchor="end">mies.</text><text class="who-chart-label" x="${left-5}" y="${top+2}" text-anchor="end">kg</text></svg>`;
+  }
+  function foodGuidance(month){
+    if(month<6)return `<div class="notice"><strong>Mleko pozostaje podstawą</strong>Zwykle do około 6. miesiąca zaleca się mleko mamy lub odpowiednią mieszankę; karmienie dostosowuje się do sygnałów głodu i sytości. Nie ma jednego obowiązkowego numeru karmień dla każdego dziecka. Pokarmy stałe wprowadza się po osiągnięciu gotowości i zgodnie z poradą medyczną.</div>`;
+    if(month<=8)return `<div class="guide-step"><span class="guide-number">6–8</span><div><strong>Około 2–3 posiłków uzupełniających dziennie</strong><p>Kontynuuj mleko mamy lub mieszankę. Zacznij od małych ilości miękkich, rozgniecionych potraw; stopniowo proponuj produkty bogate w żelazo (np. mięso, jajko, strączki w bezpiecznej postaci), warzywa, owoce i zboża. Karm responsywnie — dziecko decyduje, czy i ile zje.</p></div></div>`;
+    if(month<=11)return `<div class="guide-step"><span class="guide-number">9–11</span><div><strong>Około 3–4 posiłków uzupełniających dziennie</strong><p>Kontynuuj mleko. Stopniowo zwiększaj różnorodność, gęstość i grudkowatość potraw; oferuj miękkie kawałki dopasowane do umiejętności dziecka. 1–2 małe, odżywcze przekąski mogą pasować do apetytu, ale nie są obowiązkowym celem.</p></div></div>`;
+    if(month<=23)return `<div class="guide-step"><span class="guide-number">12–23</span><div><strong>Około 3–4 posiłków dziennie, przekąski według apetytu</strong><p>Proponuj różnorodne potrawy rodzinne w bezpiecznej konsystencji, w tym produkty bogate w żelazo, warzywa, owoce i zboża. Karmienie piersią może być kontynuowane; reaguj na sygnały głodu i sytości. Nie traktuj liczby posiłków jak sztywnego planu.</p></div></div>`;
+    return `<div class="notice"><strong>Żywienie rodzinne</strong>Po 2. roku życia proponuj różnorodne, bezpiecznie przygotowane potrawy rodzinne w regularnych porach. Apetyt i liczba przekąsek zmieniają się między dziećmi i dniami — aplikacja nie wyznacza porcji ani obowiązkowej liczby karmień.</div>`;
   }
   function drawChart(entries,metric){const key=metric==="weight"?"weight":"height",unit=metric==="weight"?"kg":"cm",points=entries.filter(e=>Number(e[key])>0).slice(-12);if(!points.length)return `<div class="empty">Dodaj pomiar, aby zobaczyć wykres.<br>Brak danych nie jest interpretowany.</div>`;
     const vals=points.map(e=>Number(e[key])),lo=Math.min(...vals),hi=Math.max(...vals),pad=(hi-lo||Math.max(1,hi*.08))*.2,min=lo-pad,max=hi+pad,w=330,h=155;
@@ -114,7 +199,8 @@
     const key=backupKey(s.user.uid),hasBackup=Boolean(localStorage.getItem(key)),migrationKey=`blisko-imported-v1:${s.user.uid}:${s.familyId}`;
     return `<div class="settings-item"><h3>Wspólny dziennik</h3><p>Konto: <strong>${esc(s.user.email||"konto")}</strong><br>Rodzina: <code>${esc(s.familyId)}</code><br>${s.ready?(s.online?"Połączono":"Offline — zmiany zapiszą się lokalnie i zsynchronizują po powrocie internetu."):"Łączenie z danymi rodziny…"}</p>${s.persistence==="unavailable"?`<p class="muted" style="font-size:12px;margin-top:6px">Trwały cache offline nie jest dostępny w tej przeglądarce; lokalny zapis aplikacji nadal działa.</p>`:""}${s.role==="owner"?`<button class="primary small-button" data-cloud-action="create-invite">Utwórz kod zaproszenia</button><p class="muted" style="font-size:12px;margin-top:6px">Kod jest jednorazowy i ważny 24 godziny. Przekaż go drugiemu rodzicowi prywatnie.</p>`:""}${hasBackup&&!localStorage.getItem(migrationKey)?`<button class="secondary small-button" data-cloud-action="import-local">Dodaj do rodziny wpisy zachowane na tym urządzeniu</button>`:""}<div class="button-row" style="margin-top:12px"><button class="secondary small-button" data-cloud-action="sign-out">Wyloguj</button></div>${error}</div>`;
   }
-  function renderSettings(){return `${header("USTAWIENIA","Więcej","Profil, konto, prywatność i kopia danych.")}<section class="card"><div class="settings-item"><h3>Profil dziecka</h3><p>${state.profile.name?`${esc(state.profile.name)} · ${esc(state.profile.birthDate||"brak daty urodzenia")}`:"Uzupełnij imię i datę urodzenia."}</p><button class="secondary small-button" data-action="profile">Edytuj profil</button></div>
+  function renderSettings(){return `${header("USTAWIENIA","Więcej","Profil, wygląd, konto, prywatność i kopia danych.")}<section class="card"><div class="settings-item"><h3>Profil dziecka</h3><p>${state.profile.name?`${esc(state.profile.name)} · ${esc(state.profile.birthDate||"brak daty urodzenia")}`:"Uzupełnij imię i datę urodzenia."}</p><button class="secondary small-button" data-action="profile">Edytuj profil</button></div>
+    <div class="settings-item"><h3>Kolor motywu</h3><p>Motyw zapisuje się tylko na tym urządzeniu.</p><div class="theme-grid">${[["white","Biały"],["green","Zielony"],["blue","Niebieski"],["black","Czarny"]].map(([value,label])=>`<button class="secondary theme-choice ${state.settings.theme===value?"active":""}" type="button" data-theme-choice="${value}" aria-pressed="${state.settings.theme===value}">${label}</button>`).join("")}</div></div>
     ${renderCloudPanel()}
     <div class="settings-item"><h3>Eksport i import</h3><p>Eksportuj kopię JSON albo przywróć dane z wcześniej zapisanego pliku.</p><div class="button-row"><button class="secondary small-button" data-action="export">Pobierz kopię</button><button class="secondary small-button" data-action="import">Importuj kopię</button></div><input id="import-file" type="file" accept="application/json,.json" hidden></div>
     <div class="settings-item"><h3>Usuń dane</h3><p>${cloudStatus.familyId?"Usunie wpisy i profil wspólnej rodziny ze wszystkich urządzeń. Tego nie można cofnąć.":"Usunie profil i wpisy z tego urządzenia. Tego nie można cofnąć."}</p><button class="danger small-button" data-action="erase">${cloudStatus.familyId?"Usuń wspólne dane":"Usuń dane lokalne"}</button></div>
@@ -144,7 +230,14 @@
   }
   function defaults(){return {time:nowLocalInput(),note:""}}
   function actionForm(action,e=null){
-    if(action==="profile"){const p=state.profile;return formModal("Profil dziecka",field("Imię","name","text",p.name,{required:true,full:true})+field("Data urodzenia","birthDate","date",p.birthDate,{required:true})+field("Poranna godzina końca okna nocnego","nightMorning","time",p.nightMorning||"08:00"),v=>{if(new Date(`${v.birthDate}T00:00:00`)>new Date())throw Error("Data urodzenia nie może być w przyszłości.");state.profile={...state.profile,name:v.name.trim(),birthDate:v.birthDate,nightMorning:v.nightMorning||"08:00"};notify("Zapisano profil.")})}
+    if(action==="profile"){
+      const p=state.profile,referenceField=`<div class="field full"><label for="f-growthReference">Siatka referencyjna WHO (opcjonalnie)</label><select id="f-growthReference" name="growthReference"><option value="" ${!p.growthReference?"selected":""}>Nie wybrano</option><option value="girls" ${p.growthReference==="girls"?"selected":""}>Dziewczynki</option><option value="boys" ${p.growthReference==="boys"?"selected":""}>Chłopcy</option></select></div>`;
+      return formModal("Profil dziecka",field("Imię","name","text",p.name,{required:true,full:true})+field("Data urodzenia","birthDate","date",p.birthDate,{required:true})+field("Poranna godzina końca okna nocnego","nightMorning","time",p.nightMorning||"08:00")+referenceField,v=>{
+        if(new Date(`${v.birthDate}T00:00:00`)>new Date())throw Error("Data urodzenia nie może być w przyszłości.");
+        state.profile={...state.profile,name:v.name.trim(),birthDate:v.birthDate,nightMorning:v.nightMorning||"08:00",growthReference:["girls","boys"].includes(v.growthReference)?v.growthReference:""};
+        notify("Zapisano profil.");
+      });
+    }
     if(action==="bottle"||action==="solid"||action==="water"||action==="poop"){
       const d=e?{time:toLocalInput(e.time||new Date().toISOString()),note:e.note||""}:defaults();
       let kind=action==="bottle"||action==="solid"?"feed":action;
@@ -275,10 +368,12 @@
       if(e.kind==="measurement"&&(!validDate(e.measuredAt)||e.weight!=null&&(!Number.isFinite(Number(e.weight))||Number(e.weight)<.1||Number(e.weight)>100)||e.height!=null&&(!Number.isFinite(Number(e.height))||Number(e.height)<1||Number(e.height)>250)))throw Error("Kopia zawiera nieprawidłowy pomiar.");
       if(e.kind==="night"&&(!validDate(e.start)||e.end!==null&&!validDate(e.end)||e.end!==null&&Date.parse(e.end)<=Date.parse(e.start)||Date.parse(e.start)>Date.now()||e.windowStart!=null&&(!validDate(e.windowStart)||Date.parse(e.windowStart)>Date.parse(e.start))||!Array.isArray(e.events)||e.events.length>2000||e.events.some(x=>!["wake","resleep","feed"].includes(x.type)||!validDate(x.at))))throw Error("Kopia zawiera nieprawidłowy sen nocny.");
     }
-    const integrations={...emptyState().integrations,...d.integrations};
+    const integrations={...emptyState().integrations,...d.integrations},profile={...emptyState().profile,...d.profile},settings={...emptyState().settings,...d.settings};
+    if(!["","girls","boys"].includes(profile.growthReference))profile.growthReference="";
+    if(!["white","green","blue","black"].includes(settings.theme))settings.theme="green";
     if(integrations.whatsappPhone)integrations.whatsappPhone=BabyCore.normalizePhone(integrations.whatsappPhone);
     if(integrations.youtubeUrl){BabyCore.parseYouTubeUrl(integrations.youtubeUrl);if(integrations.youtubeUrl.length>500)throw Error("Link YouTube w kopii jest zbyt długi.")}
-    return {...emptyState(),...d,timer:null,integrations,profile:{...emptyState().profile,...d.profile}};
+    return {...emptyState(),...d,timer:null,integrations,profile,settings};
   }
   function handleAction(action,id){
     if(action==="youtube-load"){try{BabyCore.parseYouTubeUrl(state.integrations.youtubeUrl);youtubePlayerOpen=true;render()}catch(e){notify(e.message)}return}
@@ -297,6 +392,8 @@
     const tabBtn=ev.target.closest("[data-tab]");if(tabBtn){changeTab(tabBtn.dataset.tab);return}
     const link=ev.target.closest("[data-tab-link]");if(link){changeTab(link.dataset.tabLink);return}
     const cloud=ev.target.closest("[data-cloud-action]");if(cloud){handleCloudAction(cloud.dataset.cloudAction);return}
+    const theme=ev.target.closest("[data-theme-choice]");if(theme){const value=theme.dataset.themeChoice;if(["white","green","blue","black"].includes(value)){state.settings={...state.settings,theme:value};applyTheme();persistRender()}return}
+    const whoSex=ev.target.closest("[data-who-sex]");if(whoSex){const value=whoSex.dataset.whoSex;if(["girls","boys"].includes(value)){state.profile={...state.profile,growthReference:value};persistRender()}return}
     const act=ev.target.closest("[data-action]");if(act){handleAction(act.dataset.action,act.dataset.id);return}
     const edit=ev.target.closest("[data-edit]");if(edit){const e=state.entries.find(x=>x.id===edit.dataset.edit);if(!e)return;if(e.kind==="feed")actionForm(e.type,e);else actionForm(e.kind,e);return}
     const del=ev.target.closest("[data-delete]");if(del){deleteEntry(del.dataset.delete);return}
@@ -304,7 +401,7 @@
     const metric=ev.target.closest("[data-metric]");if(metric){growthMetric=metric.dataset.metric;render();return}
     if(ev.target.closest("[data-close-modal]")||ev.target.matches("[data-close-overlay]"))$("#modal-root").innerHTML="";
   });
-  document.addEventListener("change",ev=>{if(ev.target.id==="day-picker"){selectedDate=ev.target.value||todayKey();render()}});
+  document.addEventListener("change",ev=>{if(ev.target.id==="day-picker"){selectedDate=ev.target.value||todayKey();render();return}if(ev.target.id==="who-month-slider"){growthMonth=Number(ev.target.value);render()}});
   document.addEventListener("submit",async ev=>{
     ev.preventDefault();
     if(await handleCloudForm(ev))return;
@@ -325,7 +422,8 @@
   document.addEventListener("change",async ev=>{if(ev.target.id!=="import-file"||!ev.target.files?.[0])return;try{if(ev.target.files[0].size>5*1024*1024)throw Error("Plik jest zbyt duży (limit 5 MB).");const parsed=JSON.parse(await ev.target.files[0].text()),incoming=validateBackup(parsed),shared=Boolean(window.OliCloud?.getStatus().familyId);if(!confirm(shared?"Import zastąpi wspólny profil i wpisy na wszystkich urządzeniach rodziny. Najpierw pobierz kopię JSON. Kontynuować?":"Import zastąpi dane obecne na tym urządzeniu. Kontynuować?"))return;state=incoming;persistRender();notify("Zaimportowano kopię.")}catch(err){notify(err.message||"Nie udało się wczytać pliku.")}finally{ev.target.value=""}});
   window.addEventListener("keydown",ev=>{if(ev.key==="Escape")$("#modal-root").innerHTML=""});
   if("serviceWorker"in navigator&&location.protocol!=="file:"&&location.hostname!=="localhost"&&!window.Capacitor?.isNativePlatform?.())window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
-  render();
+   applyTheme();
+   render();
   window.OliCloud?.init({onState:cloudStateChanged,onStatus:cloudStatusChanged});
   setInterval(()=>{if(state.timer?.running&&tab==="today"){const el=$("#timer-display");if(el)el.textContent=BabyCore.formatDuration(state.timer.accumulated+Date.now()-state.timer.segmentStarted)}},1000);
 })();
