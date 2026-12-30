@@ -12,7 +12,8 @@
   const uid=()=>crypto.randomUUID?crypto.randomUUID():`${Date.now()}-${Math.random().toString(16).slice(2)}`;
   const emptyState=()=>({profile:{name:"",birthDate:"",nightMorning:"08:00",growthReference:""},settings:{theme:"green"},integrations:{whatsappPhone:"",youtubeUrl:"",spotifyUrl:""},entries:[],timer:null});
   let state=load(), selectedDate=todayKey(), tab="today", growthMetric="weight", growthMonth=null, toastTimer, youtubePlayerOpen=false,lastInviteCode="",localMode=loadLocalMode();
-  let nightOpen=false,historyDays=14,library=[],libraryBusy="",sentReminders=null,homeKey="",homeAsked=0,statsDays=14,statsDay=null,lastToday=todayKey(),widgetKey="";
+  let nightOpen=false,historyDays=14,library=[],libraryBusy="",sentReminders=null,homeKey="",homeAsked=0,statsDays=14,statsDay=null,lastToday=todayKey(),widgetKey="",spotifyPlayerOpen=false;
+  const LULLABY_NAMES="olilife-lullaby-names-v1";
   const ERASED_KEY="olilife-before-erase-v1";
   function load(){try{const raw=JSON.parse(localStorage.getItem(STORE)||"{}"),base=emptyState();return {...base,...raw,profile:{...base.profile,...raw.profile},settings:{...base.settings,...raw.settings},integrations:{...base.integrations,...raw.integrations}}}catch{return emptyState()}}
   function loadLocalMode(){try{return localStorage.getItem(LOCAL_MODE_KEY)==="1"}catch{return false}}
@@ -72,7 +73,7 @@
   function ageMonthsPrecise(birth,value){if(!birth)return null;const b=new Date(`${birth}T00:00:00`).getTime(),d=new Date(value).getTime();return Number.isFinite(b)&&Number.isFinite(d)&&d>=b?(d-b)/(86400000*30.4375):null}
   function applyTheme(){const theme=["white","green","blue","black"].includes(state.settings?.theme)?state.settings.theme:"green";document.body.dataset.theme=theme;const colors={white:"#ffffff",green:"#edf5ef",blue:"#edf4fb",black:"#101414"};const meta=$('meta[name="theme-color"]');if(meta)meta.content=colors[theme]}
   function persistRender(){save();render()}
-  function changeTab(next){if(tab==="connections"&&next!=="connections")youtubePlayerOpen=false;tab=next;$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));render();window.scrollTo({top:0,behavior:"smooth"})}
+  function changeTab(next){if(tab==="connections"&&next!=="connections")youtubePlayerOpen=spotifyPlayerOpen=false;tab=next;$$(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.tab===tab));render();window.scrollTo({top:0,behavior:"smooth"})}
   function renderAccessGate(status){
     if(!status?.available){
       return `${header("KONTO","OliLife","Logowanie rodzinne i synchronizacja.")}<section class="card"><div class="notice"><strong>${status?.error?"Nie udało się połączyć z Firebase":"Uruchamiam logowanie…"}</strong>${status?.error?esc(status.error):"Sprawdzam połączenie. Zapisane lokalnie wpisy pozostają na urządzeniu."}</div>${status?.error?`<button class="secondary small-button" data-access-action="local">Kontynuuj lokalnie bez synchronizacji</button>`:""}</section>`;
@@ -90,7 +91,7 @@
   }
   // Redraw after a change from the cloud without losing what the user is typing.
   function softRender(){
-    if(tab==="connections"&&youtubePlayerOpen){renderNight();return}
+    if(tab==="connections"&&(youtubePlayerOpen||spotifyPlayerOpen)){renderNight();return}
     const main=$("#main-content"),active=document.activeElement?.id,kept=[...main.querySelectorAll("input[id],textarea[id],select[id]")].filter(el=>!["range","file","date"].includes(el.type)&&(el.tagName==="SELECT"||el.value!==el.defaultValue)).map(el=>[el.id,el.value]);
     render();
     for(const [id,value] of kept){const el=document.getElementById(id);if(el&&main.contains(el))el.value=value}
@@ -474,16 +475,28 @@
   function applyNightLevel(){window.OliLifeDevice?.setBrightness?.(nightOpen?(nightLevel()/100)**2:-1)}
   function setNight(open){nightOpen=open;document.body.classList.toggle("night-on",open);applyNightLevel();render();refreshHome()}
   function sizeLabel(bytes){return `${Math.max(1,Math.round((Number(bytes)||0)/1048576))} MB`}
+  // Names stay on the phone, so a downloaded lullaby can be listed after it leaves the library.
+  function lullabyNames(){try{return JSON.parse(localStorage.getItem(LULLABY_NAMES))||{}}catch{return {}}}
+  function rememberLullabyNames(){
+    const files=lullabyState()?.files;if(!files)return;
+    const names=lullabyNames();for(const item of library)if(files.includes(item.id))names[item.id]=String(item.name);
+    try{localStorage.setItem(LULLABY_NAMES,JSON.stringify(names))}catch{}
+  }
+  function localLullabies(){const names=lullabyNames();return (lullabyState()?.files||[]).filter(id=>!library.some(item=>item.id===id)).map(id=>({id,name:names[id]||"Kołysanka"}))}
+  function renderLocalLullabies(){
+    const s=lullabyState(),list=localLullabies();if(!list.length)return "";
+    return `<h3 class="muted" style="font-size:13px;margin:14px 0 4px">Tylko w tym telefonie</h3><div class="entry-list">${list.map(item=>`<div class="entry"><span class="entry-symbol">♪</span><div class="entry-text"><strong>${esc(item.name)}</strong><small>poza biblioteką rodziny</small></div><button class="secondary small-button" data-action="library-play" data-id="${esc(item.id)}">${s.playing&&s.libraryId===item.id?"Zatrzymaj":"Odtwarzaj"}</button><button class="mini-action" data-action="library-delete-local" data-id="${esc(item.id)}" aria-label="Usuń plik z tego telefonu">×</button></div>`).join("")}</div>`;
+  }
   function renderLibrary(){
     const head=`<section class="card"><div class="section-title" style="margin-top:0"><h2>Nasze kołysanki</h2><span class="chip">tylko dla rodziny</span></div>`;
-    if(!cloudStatus.familyId||!cloudStatus.ready)return `${head}<div class="empty">Zaloguj się i połącz z rodziną, aby mieć wspólne kołysanki na obu telefonach.</div></section>`;
+    if(!cloudStatus.familyId||!cloudStatus.ready)return `${head}<div class="empty">Zaloguj się i połącz z rodziną, aby mieć wspólne kołysanki na obu telefonach.</div>${renderLocalLullabies()}</section>`;
     const local=lullabyState(),busy=libraryBusy?"disabled":"",list=[...library].sort((a,b)=>String(a.name).localeCompare(String(b.name),"pl"));
     return `${head}${list.length?`<div class="entry-list">${list.map(item=>{
       const id=esc(item.id),downloaded=local?.files?.includes(item.id),playing=local?.playing&&local.libraryId===item.id;
       const main=!item.complete?"":!local?.files?"":downloaded?`<button class="secondary small-button" data-action="library-play" data-id="${id}">${playing?"Zatrzymaj":"Odtwarzaj"}</button>`:`<button class="primary small-button" data-action="library-download" data-id="${id}" ${busy}>Pobierz</button>`;
       return `<div class="entry"><span class="entry-symbol">♪</span><div class="entry-text"><strong>${esc(item.name)}</strong><small>${sizeLabel(item.size)}${item.complete?downloaded?" · w tym telefonie":"":" · dodawanie niedokończone"}</small></div>${main}<button class="mini-action" data-action="library-delete" data-id="${id}" aria-label="Usuń kołysankę" ${busy}>×</button></div>`;
     }).join("")}</div>`:`<div class="empty">Biblioteka jest pusta. Dodaj pierwszą kołysankę.</div>`}
-      <p id="library-progress" role="status" style="font-size:13px;font-weight:700">${esc(libraryBusy)}</p>
+      ${renderLocalLullabies()}<p id="library-progress" role="status" style="font-size:13px;font-weight:700">${esc(libraryBusy)}</p>
       <button class="secondary" data-action="library-add" ${busy}>+ Dodaj plik audio</button><input id="library-file" type="file" accept="audio/*,.mp3,.m4a" hidden>
       <p class="muted" style="font-size:12px;line-height:1.55">Najwyżej 60 MB na plik. Nie zamykaj aplikacji podczas dodawania i pobierania. Każdy telefon pobiera kołysankę raz, potem gra bez internetu.${local?.files?"":" Odtwarzanie działa w aplikacji na Androida."}</p></section>`;
   }
@@ -494,7 +507,7 @@
     setLibraryBusy("");notify(message);
   }
   function libraryAction(action,id){
-    const bridge=window.OliLifeLullaby,item=library.find(x=>x.id===id);
+    const bridge=window.OliLifeLullaby,item=library.find(x=>x.id===id)||localLullabies().find(x=>x.id===id);
     if(action==="library-add"){$("#library-file")?.click();return}
     if(!item)return;
     if(action==="library-play"){
@@ -502,13 +515,19 @@
       else if(bridge.selectFile(id,String(item.name)))bridge.play();else notify("Pobierz tę kołysankę ponownie.");
       setTimeout(softRender,500);return;
     }
+    if(action==="library-delete-local"){
+      if(!confirm(`Usunąć plik „${item.name}” z tego telefonu?`))return;
+      bridge.deleteFile(id);const names=lullabyNames();delete names[id];try{localStorage.setItem(LULLABY_NAMES,JSON.stringify(names))}catch{}
+      softRender();notify("Usunięto plik z telefonu.");return;
+    }
     if(action==="library-download")libraryTask("Pobieranie",async progress=>{
       if(!bridge.beginFile(id))throw Error("Telefon nie pozwala zapisać pliku.");
       await window.OliCloud.downloadLullaby(item,chunk=>{if(!bridge.appendFile(id,chunk))throw Error("Brak miejsca w telefonie.")},progress);
       if(!bridge.finishFile(id,item.size))throw Error("Plik pobrał się niekompletnie. Spróbuj ponownie.");
+      rememberLullabyNames();
       return "Kołysanka jest w telefonie.";
     });
-    if(action==="library-delete"&&confirm(`Usunąć „${item.name}” z biblioteki rodziny? Na drugim telefonie pobrany plik przestanie być widoczny na liście.`))libraryTask("Usuwanie",async()=>{await window.OliCloud.deleteLullaby(item);bridge?.deleteFile?.(id);return "Usunięto kołysankę."});
+    if(action==="library-delete"&&confirm(`Usunąć „${item.name}” z biblioteki rodziny? Pobrane pliki zostaną na telefonach i nadal będzie można je odtwarzać.`))libraryTask("Usuwanie",async()=>{rememberLullabyNames();await window.OliCloud.deleteLullaby(item);return "Usunięto z biblioteki. Pobrany plik został w telefonie."});
   }
   function createReport(){
     const days=Number($("#report-days")?.value)||14,html=OliReport.build(state,days),title=`OliLife-raport-${todayKey()}`;
@@ -564,8 +583,16 @@
     const text=s.on?"Wyłącz latarkę":"Włącz latarkę",status=$("#torch-status");
     if(toggle.textContent!==text)toggle.textContent=text;if(status.textContent!==torchStatus(s))status.textContent=torchStatus(s);
   }
-  // In the Android app an embedded page could call the phone functions, so videos open in YouTube instead.
+  // An iframe inside the Android app could call the phone functions, so the app uses its own separate player.
   function canEmbedVideo(){return !window.OliLifeDevice&&!window.Capacitor?.isNativePlatform?.()}
+  function openMedia(service){
+    try{
+      const link=service==="youtube"?BabyCore.parseYouTubeUrl(state.integrations.youtubeUrl):BabyCore.parseSpotifyUrl(state.integrations.spotifyUrl);
+      if(window.OliLifeMedia)window.OliLifeMedia.open(service,link.type,link.id);
+      else if(canEmbedVideo()){if(service==="youtube")youtubePlayerOpen=true;else spotifyPlayerOpen=true;render()}
+      else notify("Zaktualizuj aplikację OliLife, aby odtwarzać w środku.");
+    }catch(e){notify(e.message)}
+  }
   function renderConnections(){
     const phone=state.integrations.whatsappPhone||"",youtube=state.integrations.youtubeUrl||"",spotify=state.integrations.spotifyUrl||"";
     let media=null,mediaError="",spotifyMedia=null,spotifyError="";
@@ -585,9 +612,9 @@
       ${renderTorch()}
       <section class="card"><div class="section-title" style="margin-top:0"><h2>Kołysanki z YouTube</h2><span class="chip">internet wymagany</span></div>
       ${mediaError?`<div class="notice"><strong>Sprawdź link</strong>${esc(mediaError)}</div>`:""}
-      ${media?`<div class="button-row">${canEmbedVideo()?`<button class="primary" data-action="youtube-load">Załaduj odtwarzacz</button>`:""}<a class="secondary small-button" style="text-decoration:none" href="${esc(media.watchUrl)}" target="_blank" rel="noopener noreferrer">Otwórz w YouTube</a></div>${youtubePlayerOpen&&canEmbedVideo()?`<iframe class="youtube-player" src="${esc(media.embedUrl)}" title="Odtwarzacz YouTube" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>`:""}`:`<div class="empty">Wklej link do swojej playlisty lub filmu w formularzu powyżej, a potem zapisz.</div>`}
-      <p class="muted" style="font-size:12px;line-height:1.55">Odtwarzanie odbywa się przez YouTube i wymaga internetu. OliLife nie pobiera ani nie zapisuje muzyki. Odtwarzanie po zablokowaniu ekranu nie jest gwarantowane i zależy od YouTube, przeglądarki oraz ustawień urządzenia.</p></section>
-      <section class="card"><div class="section-title" style="margin-top:0"><h2>Spotify</h2><span class="chip">otwierane osobno</span></div>${spotifyError?`<div class="notice"><strong>Sprawdź link Spotify</strong>${esc(spotifyError)}</div>`:spotifyMedia?`<button class="primary" data-spotify-open="${esc(spotifyMedia.url)}">Otwórz w Spotify</button>`:`<div class="empty">Dodaj link do utworu lub playlisty Spotify w formularzu powyżej.</div>`}<p class="muted" style="font-size:12px;line-height:1.55;margin-top:10px">Odtwarzaniem zajmuje się aplikacja Spotify lub Spotify Web Player; OliLife nie loguje się do Spotify ani nie odtwarza muzyki wewnątrz aplikacji. Dostępne funkcje zależą od planu Spotify i połączenia z internetem.</p></section>`;
+      ${media?`<div class="button-row"><button class="primary" data-action="youtube-load">Odtwórz w OliLife</button><a class="secondary small-button" style="text-decoration:none" href="${esc(media.watchUrl)}" target="_blank" rel="noopener noreferrer">Otwórz w YouTube</a></div>${youtubePlayerOpen&&canEmbedVideo()?`<iframe class="youtube-player" src="${esc(media.embedUrl)}" title="Odtwarzacz YouTube" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>`:""}`:`<div class="empty">Wklej link do swojej playlisty lub filmu w formularzu powyżej, a potem zapisz.</div>`}
+      <p class="muted" style="font-size:12px;line-height:1.55">Odtwarzanie odbywa się przez YouTube i wymaga internetu. Gra tylko wtedy, gdy OliLife jest na ekranie. Do grania w tle lub podczas rozmowy WhatsApp użyj kołysanki z pliku.</p></section>
+      <section class="card"><div class="section-title" style="margin-top:0"><h2>Spotify</h2><span class="chip">internet wymagany</span></div>${spotifyError?`<div class="notice"><strong>Sprawdź link Spotify</strong>${esc(spotifyError)}</div>`:spotifyMedia?`<div class="button-row"><button class="primary" data-action="spotify-load">Odtwórz w OliLife</button><button class="secondary small-button" data-spotify-open="${esc(spotifyMedia.url)}">Otwórz w Spotify</button></div>${spotifyPlayerOpen&&canEmbedVideo()?`<iframe class="spotify-player" src="https://open.spotify.com/embed/${esc(spotifyMedia.type)}/${esc(spotifyMedia.id)}" title="Odtwarzacz Spotify" allow="autoplay; clipboard-write; encrypted-media; picture-in-picture"></iframe>`:""}`:`<div class="empty">Dodaj link do utworu lub playlisty Spotify w formularzu powyżej.</div>`}<p class="muted" style="font-size:12px;line-height:1.55;margin-top:10px">Odtwarzacz w OliLife pochodzi od Spotify i bez zalogowania może puszczać tylko fragmenty utworów. Całe utwory najpewniej odtworzysz przyciskiem „Otwórz w Spotify”.</p></section>`;
   }
   function modal(title,body){$("#modal-root").innerHTML=`<div class="modal-backdrop" data-close-overlay><section class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h2>${esc(title)}</h2><button class="modal-close" data-close-modal aria-label="Zamknij">×</button></div>${body}</section></div>`;const first=$("input,textarea,select,button",$("#modal-root"));first?.focus()}
   function field(label,name,type="text",value="",opts={}){return `<div class="field ${opts.full?"full":""}"><label for="f-${name}">${label}</label>${type==="textarea"?`<textarea id="f-${name}" name="${name}" ${opts.required?"required":""}>${esc(value)}</textarea>`:`<input id="f-${name}" name="${name}" type="${type}" value="${esc(value)}" ${opts.required?"required":""} ${opts.min!==undefined?`min="${opts.min}"`:""} ${opts.max!==undefined?`max="${opts.max}"`:""} ${opts.step?`step="${opts.step}"`:""}>`}</div>`}
@@ -844,7 +871,8 @@
     if(action==="torch-toggle"){const s=torchState();if(s){window.OliLifeTorch.setOn(!s.on);setTimeout(()=>{refreshTorch();renderNight()},300)}return}
     if(action==="lullaby-pick"){window.OliLifeLullaby?.pick();return}
     if(action==="lullaby-toggle"){if(lullabyState()?.playing)window.OliLifeLullaby.stop();else window.OliLifeLullaby?.play();setTimeout(()=>{refreshLullaby();renderNight()},300);return}
-    if(action==="youtube-load"){if(!canEmbedVideo())return;try{BabyCore.parseYouTubeUrl(state.integrations.youtubeUrl);youtubePlayerOpen=true;render()}catch(e){notify(e.message)}return}
+    if(action==="youtube-load")return openMedia("youtube");
+    if(action==="spotify-load")return openMedia("spotify");
     if(["profile","bottle","solid","water","poop","nap","measurement","night","medicine","temperature","reminder","milestone"].includes(action))return actionForm(action);
     if(action==="timer-start"){if(state.timer)return;state.timer={startedAt:new Date().toISOString(),segmentStarted:Date.now(),accumulated:0,running:true};persistRender();return}
     if(action==="timer-pause"&&state.timer?.running){state.timer.accumulated=timerElapsed(state.timer);state.timer.running=false;state.timer.segmentStarted=null;persistRender();return}
@@ -896,7 +924,7 @@
       if(youtube){BabyCore.parseYouTubeUrl(youtube);if(youtube.length>500)throw Error("Link YouTube jest zbyt długi.")}
       if(spotify){BabyCore.parseSpotifyUrl(spotify);if(spotify.length>500)throw Error("Link Spotify jest zbyt długi.")}
       state.integrations={whatsappPhone:phone,youtubeUrl:youtube,spotifyUrl:spotify};
-      youtubePlayerOpen=false;persistRender();notify("Zapisano skróty. Połączenie wykonujesz w WhatsApp.");
+      youtubePlayerOpen=spotifyPlayerOpen=false;persistRender();notify("Zapisano skróty. Połączenie wykonujesz w WhatsApp.");
     }catch(error){notify(error.message)}
   });
   $("#profile-shortcut").addEventListener("click",()=>actionForm("profile"));
@@ -910,10 +938,8 @@
    syncReminders();
    syncWidget();
    render();
-  window.OliCloud?.init({onState:cloudStateChanged,onStatus:cloudStatusChanged,onLibrary:(list,complete)=>{
-    library=list;
-    // Free the space of lullabies the other parent deleted, but never interrupt one that is playing.
-    if(complete){const s=lullabyState();for(const id of s?.files||[])if(!list.some(item=>item.id===id)&&!(s.playing&&s.libraryId===id))window.OliLifeLullaby.deleteFile(id)}
+  window.OliCloud?.init({onState:cloudStateChanged,onStatus:cloudStatusChanged,onLibrary:list=>{
+    library=list;rememberLullabyNames();
     if(tab==="connections")softRender()}});
   setInterval(()=>{if(state.timer?.running&&tab==="today"){const el=$("#timer-display");if(el)el.textContent=BabyCore.formatDuration(timerElapsed(state.timer))}},1000);
 })();

@@ -36,7 +36,7 @@ Przed publikacją na GitHub Pages dodaj host strony w **Firebase Console → Aut
 
 Dziennik jest zapisywany lokalnie i — po połączeniu z rodziną — także w Firestore. Numer WhatsApp z zakładki „Połącz” jest zapisywany osobno na każdym telefonie i nie jest synchronizowany: każdy rodzic wpisuje numer drugiego. Linki YouTube i Spotify są zapisywane lokalnie, a po połączeniu z rodziną również w profilu rodziny. Otwierając zewnętrzne usługi, łączysz się bezpośrednio z nimi. Zabezpiecz telefon blokadą ekranu; wylogowanie usuwa aktywny widok danych z aplikacji na tym urządzeniu, ale lokalna kopia migracyjna może pozostać w jego pamięci.
 
-Zakładka „Połącz” otwiera czat WhatsApp — połączenie głosowe trzeba ręcznie rozpocząć lub odebrać w WhatsApp. Link YouTube lub Spotify otwiera daną usługę; YouTube można też odtworzyć w osadzonym odtwarzaczu; OliLife nie przyjmuje danych logowania do tych usług. Spotify obsługuje odtwarzanie we własnej aplikacji; dostępne funkcje zależą od planu Spotify. Aplikacja nie jest nianią elektroniczną.
+Zakładka „Połącz” otwiera czat WhatsApp — połączenie głosowe trzeba ręcznie rozpocząć lub odebrać w WhatsApp. Link YouTube lub Spotify otwiera daną usługę; YouTube i Spotify można też odtworzyć w osadzonym odtwarzaczu. W APK jest to osobny panel na dole ekranu, bez dostępu do funkcji telefonu; OliLife nie przyjmuje danych logowania do tych usług. Spotify obsługuje odtwarzanie we własnej aplikacji; dostępne funkcje zależą od planu Spotify. Aplikacja nie jest nianią elektroniczną.
 
 „Kołysanka z pliku” (tylko APK Android) odtwarza w pętli plik wybrany z pamięci telefonu, także w tle. Plik nie jest wysyłany ani dołączany do repozytorium. Odtwarzacz nie prosi o audio focus, aby mógł grać obok rozmowy WhatsApp, ale nie jest to gwarantowane i zależy od telefonu.
 
@@ -48,7 +48,7 @@ Zakładka **Rytm** pokazuje podsumowanie dnia i wykresy z wybranej liczby dni (2
 
 Testy: `node --test tests/olilife.test.js`. Kod aplikacji na Androida jest w osobnym, prywatnym repozytorium.
 
-Prywatna biblioteka „Nasze kołysanki” przechowuje pliki audio w Firestore rodziny (`families/{id}/lullabies`, części po 900 000 B). Dostęp mają tylko członkowie rodziny. Limity w aplikacji: 60 MB na plik i 500 MB łącznie.
+Usunięcie kołysanki z biblioteki nie usuwa pliku pobranego na telefon; taki plik kasuje się osobno na tym telefonie. Prywatna biblioteka „Nasze kołysanki” przechowuje pliki audio w Firestore rodziny (`families/{id}/lullabies`, części po 900 000 B). Dostęp mają tylko członkowie rodziny. Limity w aplikacji: 60 MB na plik i 500 MB łącznie.
 
 „Zdrowie” zawiera zapisy leków i temperatury, wizyty z przypomnieniami (powiadomienia tylko w APK, planowane osobno na każdym telefonie) oraz raport dla pediatry drukowany do PDF. Aplikacja nie wylicza dawek ani odstępów między lekami.
 
