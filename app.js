@@ -253,6 +253,21 @@
     <div class="settings-item"><h3>Eksport i import</h3><p>Eksportuj kopię JSON albo przywróć dane z wcześniej zapisanego pliku.</p><div class="button-row"><button class="secondary small-button" data-action="export">Pobierz kopię</button><button class="secondary small-button" data-action="import">Importuj kopię</button></div><input id="import-file" type="file" accept="application/json,.json" hidden></div>
     <div class="settings-item"><h3>Usuń dane</h3><p>${cloudStatus.familyId?"Usunie wpisy i profil wspólnej rodziny ze wszystkich urządzeń. Tego nie można cofnąć.":"Usunie profil i wpisy z tego urządzenia. Tego nie można cofnąć."}</p><button class="danger small-button" data-action="erase">${cloudStatus.familyId?"Usuń wspólne dane":"Usuń dane lokalne"}</button></div>
     <div class="settings-item"><h3>Prywatność i offline</h3><p>Dane rodzinne są dostępne tylko zalogowanym członkom rodziny. Aplikacja przechowuje lokalną kopię na urządzeniu i synchronizuje ją przez internet; poza domową siecią Wi‑Fi działa przez dowolne połączenie internetowe, np. dane komórkowe. Nie jest to szyfrowanie end-to-end — zabezpiecz telefon blokadą ekranu i nie udostępniaj kodu zaproszenia publicznie.</p></div></section>`}
+  function lullabyState(){try{return JSON.parse(window.OliLifeLullaby.getState())}catch{return null}}
+  function lullabyStatus(s){return s.error||(s.playing?"Gra w pętli.":s.name?"Zatrzymana.":"Wybierz plik zapisany w telefonie.")}
+  function renderLullaby(){
+    const s=lullabyState(),head=`<section class="card"><div class="section-title" style="margin-top:0"><h2>Kołysanka z pliku</h2><span class="chip">bez internetu</span></div>`;
+    if(!s)return `${head}<div class="empty">Odtwarzacz działa w aplikacji OliLife na Androida (wersja 1.2.5 lub nowsza).</div></section>`;
+    return `${head}<p style="margin:0;overflow-wrap:anywhere"><strong id="lullaby-name">${esc(s.name||"Nie wybrano pliku")}</strong></p><p class="muted" id="lullaby-status" role="status" style="font-size:13px;margin:4px 0 12px">${esc(lullabyStatus(s))}</p>
+      <div class="button-row"><button class="primary" id="lullaby-toggle" data-action="lullaby-toggle" ${s.name?"":"disabled"}>${s.playing?"Zatrzymaj":"Odtwarzaj"}</button><button class="secondary" data-action="lullaby-pick">Wybierz plik</button></div>
+      <div class="field"><label for="lullaby-volume">Głośność kołysanki</label><input id="lullaby-volume" type="range" min="0" max="100" step="5" value="${Number(s.volume)}" style="padding:12px 0"></div>
+      <p class="muted" style="font-size:12px;line-height:1.55">Z rozmową WhatsApp: najpierw rozpocznij rozmowę wideo i włącz głośnik, potem wróć do OliLife i naciśnij „Odtwarzaj”. Telefon może mimo to wyciszyć kołysankę, więc sprawdź to przed użyciem przy dziecku. Ustaw niską głośność i odłóż telefon z dala od łóżeczka. Plik zostaje tylko w tym telefonie.</p></section>`;
+  }
+  function refreshLullaby(){
+    const toggle=$("#lullaby-toggle"),s=toggle&&lullabyState();if(!s)return;
+    const set=(el,text)=>{if(el.textContent!==text)el.textContent=text};
+    toggle.disabled=!s.name;set(toggle,s.playing?"Zatrzymaj":"Odtwarzaj");set($("#lullaby-name"),s.name||"Nie wybrano pliku");set($("#lullaby-status"),lullabyStatus(s));
+  }
   function renderConnections(){
     const phone=state.integrations.whatsappPhone||"",youtube=state.integrations.youtubeUrl||"",spotify=state.integrations.spotifyUrl||"";
     let media=null,mediaError="",spotifyMedia=null,spotifyError="";
@@ -267,6 +282,7 @@
       <p class="muted" style="font-size:12px;line-height:1.55">Numer i linki są zapisywane lokalnie, a po połączeniu z rodziną również w profilu rodziny — dzięki temu nie znikają po ponownym uruchomieniu i są dostępne na urządzeniach rodziców. Wpisz numer z kodem kraju, np. +48 dla Polski.</p>
       ${phone?`<a class="secondary small-button" style="display:inline-block;text-decoration:none;margin-top:8px" href="https://wa.me/${esc(phone)}" target="_blank" rel="noopener noreferrer">Otwórz czat w WhatsApp</a>`:`<div class="empty">Dodaj numer drugiego rodzica, aby pokazać skrót do WhatsApp.</div>`}
       <p class="muted" style="font-size:12px;line-height:1.55">Połączenie głosowe uruchamia się i odbiera ręcznie w WhatsApp. Rozmowa może się rozłączyć; OliLife nie wykrywa tego ani nie wznawia połączenia.</p></section>
+      ${renderLullaby()}
       <section class="card"><div class="section-title" style="margin-top:0"><h2>Kołysanki z YouTube</h2><span class="chip">internet wymagany</span></div>
       ${mediaError?`<div class="notice"><strong>Sprawdź link</strong>${esc(mediaError)}</div>`:""}
       ${media?`<p class="muted" style="font-size:12px">Odtwarzacz załaduje się dopiero po Twoim kliknięciu. YouTube może pokazywać własne elementy i ograniczenia odtwarzania.</p><div class="button-row"><button class="primary" data-action="youtube-load">Załaduj odtwarzacz</button><a class="secondary small-button" style="text-decoration:none" href="${esc(media.watchUrl)}" target="_blank" rel="noopener noreferrer">Otwórz w YouTube</a></div>${youtubePlayerOpen?`<iframe class="youtube-player" src="${esc(media.embedUrl)}" title="Odtwarzacz YouTube" loading="lazy" referrerpolicy="strict-origin-when-cross-origin" allow="encrypted-media; picture-in-picture; web-share" allowfullscreen></iframe>`:""}`:`<div class="empty">Wklej link do swojej playlisty lub filmu w formularzu powyżej, a potem zapisz.</div>`}
@@ -451,6 +467,8 @@
     return {...emptyState(),...d,timer:null,integrations,profile,settings};
   }
   function handleAction(action,id){
+    if(action==="lullaby-pick"){window.OliLifeLullaby?.pick();return}
+    if(action==="lullaby-toggle"){if(lullabyState()?.playing)window.OliLifeLullaby.stop();else window.OliLifeLullaby?.play();setTimeout(refreshLullaby,300);return}
     if(action==="youtube-load"){try{BabyCore.parseYouTubeUrl(state.integrations.youtubeUrl);youtubePlayerOpen=true;render()}catch(e){notify(e.message)}return}
     if(["profile","bottle","solid","water","poop","nap","measurement","night"].includes(action))return actionForm(action);
     if(action==="timer-start"){if(state.timer)return;state.timer={startedAt:new Date().toISOString(),segmentStarted:Date.now(),accumulated:0,running:true};persistRender();return}
@@ -481,6 +499,8 @@
     if(ev.target.closest("[data-close-modal]")||ev.target.matches("[data-close-overlay]"))$("#modal-root").innerHTML="";
   });
   document.addEventListener("change",ev=>{if(ev.target.id==="day-picker"){selectedDate=ev.target.value||todayKey();render();return}if(ev.target.id==="who-month-slider"){growthMonth=Number(ev.target.value);render()}});
+  document.addEventListener("input",ev=>{if(ev.target.id==="lullaby-volume")window.OliLifeLullaby?.setVolume(Number(ev.target.value))});
+  setInterval(refreshLullaby,1000);
   document.addEventListener("submit",async ev=>{
     ev.preventDefault();
     if(await handleCloudForm(ev))return;

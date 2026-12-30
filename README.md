@@ -38,4 +38,6 @@ Dziennik jest zapisywany lokalnie i — po połączeniu z rodziną — także w 
 
 Zakładka „Połącz” otwiera czat WhatsApp — połączenie głosowe trzeba ręcznie rozpocząć lub odebrać w WhatsApp. Link YouTube lub Spotify otwiera daną usługę; OliLife nie osadza streamingu ani nie przyjmuje danych logowania. Spotify obsługuje odtwarzanie we własnej aplikacji; dostępne funkcje zależą od planu Spotify. Aplikacja nie jest nianią elektroniczną.
 
+„Kołysanka z pliku” (tylko APK Android) odtwarza w pętli plik wybrany z pamięci telefonu, także w tle. Plik nie jest wysyłany ani dołączany do repozytorium. Odtwarzacz nie prosi o audio focus, aby mógł grać obok rozmowy WhatsApp, ale nie jest to gwarantowane i zależy od telefonu.
+
 Wersja webowa jest PWA, a Android jest osobnym APK-em Capacitor z interfejsem uruchamianym wewnątrz aplikacji (bez paska Chrome). Żadna wersja nie jest nianią elektroniczną ani nie zastępuje konsultacji pediatrycznej.
