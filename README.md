@@ -24,6 +24,7 @@ Wersja Android APK sprawdza GitHub Releases przy uruchomieniu i informuje o nows
 
 - Motyw biały, zielony, niebieski lub czarny wybiera się w **Więcej → Kolor motywu**; ustawienie jest osobne dla każdego urządzenia.
 - Motyw czarny używa neutralnych, ciemnoszarych powierzchni. Logo OliLife ma twarz dziecka z delikatnym mrugnięciem w nagłówku; ta sama twarz jest ikoną na pulpicie Androida (statyczną, bez animacji).
+- Zakładka **Dziś** pokazuje zawsze bieżący dzień. Wcześniejsze dni przegląda się i uzupełnia w **Historii**. Stoper drzemki może liczyć od wcześniejszej godziny, a jego początek można poprawić.
 - Oś dnia i historia pokazują wpisy według czasu, w tym początek i koniec drzemki oraz rozpoczęcie snu nocnego, pobudki, ponowne zaśnięcie, karmienia i koniec snu. Z osi można edytować lub usunąć także koniec drzemki, karmienie nocne, pobudkę, ponowne zaśnięcie i zakończenie snu nocnego.
 - Zakładka **Rozwój** ma suwak wieku 0–60 miesięcy. Siatka WHO dla wybranej krzywej pokazuje medianę i obszar od −2 do +2 SD; własne pomiary są nakładane na wykres, gdy w profilu wpisano datę urodzenia. To odniesienie, nie „należna” waga ani diagnoza.
 - Opis żywienia podaje ogólną częstotliwość posiłków uzupełniających WHO (6–23 mies.) oraz przykładowe ilości do zaoferowania oparte na WHO guidance; są orientacyjne, nie obowiązkowe. Nie wyznacza liczby karmień mlekiem ani indywidualnego jadłospisu.

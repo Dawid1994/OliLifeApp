@@ -103,14 +103,14 @@
     const gate=Boolean(window.OliCloud&&!localMode&&(!status?.available||!status.user||!status.familyId||!status.ready));
     if(nav)nav.hidden=gate;if(profileButton)profileButton.hidden=gate;
     if(gate){main.innerHTML=renderAccessGate(status);return}
-    if(tab==="today")main.innerHTML=renderToday();else if(tab==="history")main.innerHTML=renderHistory();else if(tab==="growth")main.innerHTML=renderGrowth();else if(tab==="guide")main.innerHTML=renderGuide();else if(tab==="connections")main.innerHTML=renderConnections();else if(tab==="health")main.innerHTML=renderHealth();else if(tab==="rhythm")main.innerHTML=renderRhythm();else main.innerHTML=renderSettings();
+    if(tab==="today"){selectedDate=todayKey();main.innerHTML=renderToday()}else if(tab==="history")main.innerHTML=renderHistory();else if(tab==="growth")main.innerHTML=renderGrowth();else if(tab==="guide")main.innerHTML=renderGuide();else if(tab==="connections")main.innerHTML=renderConnections();else if(tab==="health")main.innerHTML=renderHealth();else if(tab==="rhythm")main.innerHTML=renderRhythm();else main.innerHTML=renderSettings();
   }
   function header(eyebrow,title,subtitle=""){return `<div class="page-heading"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1>${subtitle?`<div class="subtitle">${subtitle}</div>`:""}</div>`}
-  function datePicker(){return `<div class="date-row"><div class="date-controls"><button data-day-shift="-1" aria-label="Poprzedni dzień">‹</button><span class="date-label">${esc(dateLabel(selectedDate))}</span><button data-day-shift="1" aria-label="Następny dzień">›</button></div><input class="date-picker" id="day-picker" type="date" value="${selectedDate}" aria-label="Wybierz dzień"></div>`}
+  function datePicker(){return `<div class="date-row"><div class="date-controls"><button data-day-shift="-1" aria-label="Poprzedni dzień">‹</button><span class="date-label">${esc(dateLabel(selectedDate))}</span><button data-day-shift="1" aria-label="Następny dzień" ${selectedDate>=todayKey()?"disabled":""}>›</button></div><input class="date-picker" id="day-picker" type="date" max="${todayKey()}" value="${selectedDate}" aria-label="Wybierz dzień"></div>`}
   function renderToday(){
     const list=entriesForDay(selectedDate).filter(e=>e.kind!=="night"), nights=nightSessionsForDay(selectedDate), feeds=list.filter(e=>e.kind==="feed"), bottles=[...feeds.filter(e=>e.type==="bottle"),...BabyCore.nightFeeds(state.entries).filter(f=>f.amount!==null&&localKeyFromDateTime(f.time)===selectedDate)].sort((a,b)=>new Date(b.time)-new Date(a.time)), solids=feeds.filter(e=>e.type==="solid"), water=list.filter(e=>e.kind==="water"), poop=list.filter(e=>e.kind==="poop"), baths=sorted(list.filter(e=>e.kind==="bath")), naps=list.filter(e=>e.kind==="nap"), night=nights.find(e=>!e.end)||nights[0];
     const nightMath=night?BabyCore.nightSleepSegments(night):null;
-    return `${header("WSPÓLNY DZIENNIK",`Dzień dobry${state.profile.name?`, ${esc(state.profile.name)}`:""}`,"Małe chwile, zapisane razem.")}${datePicker()}
+    return `${header("WSPÓLNY DZIENNIK",`Dzień dobry${state.profile.name?`, ${esc(state.profile.name)}`:""}`,new Intl.DateTimeFormat("pl-PL",{weekday:"long",day:"numeric",month:"long"}).format(new Date()))}
     <section class="card hero-card"><div class="baby-line"><div class="avatar">♡</div><div><h2>${esc(state.profile.name||"Wasze dziecko")}</h2><p>${esc(ageLabel(state.profile.birthDate))}</p></div><button class="text-button" data-action="profile" style="margin-left:auto">Edytuj profil</button></div>
       <div class="day-summary"><div class="summary-cell"><strong>${bottles.length} · ${bottles.reduce((n,e)=>n+(Number(e.amount)||0),0)} ml</strong><span>butelki</span></div><div class="summary-cell"><strong>${solids.length}</strong><span>posiłki stałe</span></div><div class="summary-cell"><strong>${naps.length}</strong><span>drzemki</span></div></div></section>
     ${selectedDate===todayKey()?renderStaleNight()+renderSince()+renderUpcoming():""}
@@ -141,8 +141,8 @@
      <section class="card">${renderTimeline(timelineForDay(selectedDate))}</section>`;
   }
   function timerElapsed(t){return Math.max(0,t.accumulated+(t.running?Date.now()-t.segmentStarted:0))}
-  function timerCard(){const t=state.timer;if(!t)return `<section class="card timer-card"><div class="section-title" style="margin:0 0 7px"><h2>Stoper drzemki</h2><span class="chip">uruchamiasz ręcznie</span></div><p class="subtitle">Stoper nie włącza się sam. Po połączeniu z rodziną widać go na obu telefonach i każde z Was może go zatrzymać.</p><button class="primary" data-action="timer-start">Start drzemki</button></section>`;
-    const elapsed=timerElapsed(t);return `<section class="card timer-card"><div class="section-title" style="margin:0"><h2>Stoper drzemki</h2><span class="chip">${t.running?"odlicza":"pauza"}</span></div><div class="timer-display" id="timer-display">${BabyCore.formatDuration(elapsed)}</div><div class="button-row">${t.running?`<button class="secondary" data-action="timer-pause">Pauza</button>`:`<button class="primary" data-action="timer-resume">Wznów</button>`}<button class="secondary" data-action="timer-finish">Zakończ i zapisz</button></div></section>`}
+  function timerCard(){const t=state.timer;if(!t)return `<section class="card timer-card"><div class="section-title" style="margin:0 0 7px"><h2>Stoper drzemki</h2><span class="chip">uruchamiasz ręcznie</span></div><p class="subtitle">Stoper nie włącza się sam. Po połączeniu z rodziną widać go na obu telefonach i każde z Was może go zatrzymać.</p><div class="button-row"><button class="primary" data-action="timer-start">Start drzemki</button><button class="secondary" data-action="timer-earlier">Zaczęła się wcześniej</button></div></section>`;
+    const elapsed=timerElapsed(t);return `<section class="card timer-card"><div class="section-title" style="margin:0"><h2>Stoper drzemki</h2><span class="chip">${t.running?"odlicza":"pauza"}</span></div><div class="timer-display" id="timer-display">${BabyCore.formatDuration(elapsed)}</div><div class="button-row">${t.running?`<button class="secondary" data-action="timer-pause">Pauza</button>`:`<button class="primary" data-action="timer-resume">Wznów</button>`}<button class="secondary" data-action="timer-finish">Zakończ i zapisz</button></div><p class="muted" style="font-size:13px;margin:10px 0 0">Początek: ${timeLabel(t.startedAt)} <button class="text-button" data-action="timer-earlier">Zmień</button></p></section>`}
   function kindName(e){return e.kind==="feed"?(e.type==="bottle"?"Butelka":"Posiłek stały"):({water:"Woda",poop:"Wypróżnienie",nap:"Drzemka",measurement:"Pomiar",night:"Sen nocny",medicine:"Lek",temperature:"Temperatura",reminder:"Wizyta",milestone:"Pierwszy raz",bath:"Kąpiel"}[e.kind]||"Wpis")}
   function entryDescription(e){
     if(e.kind==="feed")return e.type==="bottle"?`${esc(e.amount)} ml mleka${e.note?` · ${esc(e.note)}`:""}`:`${esc(e.name)}${e.note?` · ${esc(e.note)}`:""}`;
@@ -177,7 +177,7 @@
     }).join("")}</div>`;
   }
   function lastBottleAmount(){const e=sorted([...state.entries.filter(x=>x.kind==="feed"&&x.type==="bottle"),...BabyCore.nightFeeds(state.entries).filter(f=>f.amount!==null)])[0];return e?.amount||""}
-  function renderHistory(){const dates=timelineDates();if(!dates.includes(selectedDate))dates.unshift(selectedDate);const shared=Boolean(cloudStatus.familyId);return `${header("WSPOMNIENIA","Historia","Wybierz dzień i zobacz wszystkie zapisane zdarzenia.")}${datePicker()}<div class="notice"><strong>${shared?"Wspólny dziennik":"Dane lokalne"}</strong>${shared?"Wpisy są synchronizowane z rodziną przez internet. Zmiany zapisane offline wyślą się po odzyskaniu połączenia.":"Wpisy są tylko na tym urządzeniu, dopóki nie zalogujesz się i nie połączysz z rodziną. Możesz wyeksportować kopię w ustawieniach."}</div>${dates.slice(0,historyDays).map(day=>`<div class="history-date">${esc(dateLabel(day))} <span class="muted" style="font-size:12px;font-weight:400">${day}</span></div><section class="card">${renderTimeline(timelineForDay(day))}</section>`).join("")}${dates.length>historyDays?`<button class="secondary" style="width:100%" data-action="history-more">Pokaż starsze dni</button>`:""}`}
+  function renderHistory(){const dates=timelineDates().filter(day=>day!==selectedDate);const shared=Boolean(cloudStatus.familyId);return `${header("WSPOMNIENIA","Historia","Wybierz dzień, zobacz go lub uzupełnij wpisy.")}${datePicker()}<section class="card">${renderTimeline(timelineForDay(selectedDate))}<button class="primary" style="width:100%;margin-top:12px" data-action="history-add">+ Dodaj wpis do tego dnia</button></section><div class="notice"><strong>${shared?"Wspólny dziennik":"Dane lokalne"}</strong>${shared?"Wpisy są synchronizowane z rodziną przez internet. Zmiany zapisane offline wyślą się po odzyskaniu połączenia.":"Wpisy są tylko na tym urządzeniu, dopóki nie zalogujesz się i nie połączysz z rodziną. Możesz wyeksportować kopię w ustawieniach."}</div>${dates.length?`<div class="section-title"><h2>Pozostałe dni</h2></div>`:""}${dates.slice(0,historyDays).map(day=>`<div class="history-date">${esc(dateLabel(day))} <span class="muted" style="font-size:12px;font-weight:400">${day}</span></div><section class="card">${renderTimeline(timelineForDay(day))}</section>`).join("")}${dates.length>historyDays?`<button class="secondary" style="width:100%" data-action="history-more">Pokaż starsze dni</button>`:""}`}
   function renderGrowth(){
     const ms=sorted(state.entries.filter(e=>e.kind==="measurement")).reverse();
     const currentMonth=state.profile.birthDate?Math.min(60,ageMonthsOnDate(state.profile.birthDate)??0):0;
@@ -628,8 +628,42 @@
     modal(title,`<form id="edit-form"><div class="form-grid">${fields}</div><div class="modal-actions"><button type="button" class="secondary" data-close-modal>Anuluj</button><button type="submit" class="primary">${submit}</button></div></form>`);
     $("#edit-form").addEventListener("submit",e=>{e.preventDefault();const fd=new FormData(e.currentTarget);try{onSave(Object.fromEntries(fd.entries()));$("#modal-root").innerHTML="";persistRender()}catch(err){notify(err.message)}});
   }
-  // On an earlier day the forms suggest that day, with the current hour.
-  function defaults(){const now=nowLocalInput();return {time:tab==="today"&&!nightOpen&&selectedDate<todayKey()?selectedDate+now.slice(10):now,note:""}}
+  // Opened from an earlier day in the history, the forms suggest that day with the current hour.
+  function defaults(){const now=nowLocalInput();return {time:tab==="history"&&!nightOpen&&selectedDate<todayKey()?selectedDate+now.slice(10):now,note:""}}
+  function historyAdd(){
+    const kinds=[["bottle","🍼","Butelka"],["solid","🥣","Posiłek"],["water","💧","Woda"],["poop","💩","Wypróżnienie"],["bath","🛁","Kąpiel"],["nap","☁","Drzemka"],["night-past","☾","Sen nocny"],["medicine","💊","Lek"],["temperature","🌡","Temperatura"]];
+    modal(`Dodaj: ${dateLabel(selectedDate)}`,`<div class="quick-grid history-add">${kinds.map(([action,icon,name])=>`<button class="quick-button" data-action="${action}"><span class="quick-icon">${icon}</span><strong>${name}</strong></button>`).join("")}</div>`);
+  }
+  // A whole night added afterwards: it starts in the evening of the chosen day.
+  function pastNightForm(){
+    const next=new Date(`${selectedDate}T12:00:00`);next.setDate(next.getDate()+1);
+    const now=nowLocalInput(),limit=value=>value<now?value:now;
+    formModal("Dodaj sen nocny",field("Początek snu","start","datetime-local",limit(`${selectedDate}T20:00`),{required:true})+field("Koniec snu","end","datetime-local",limit(`${BabyCore.localDateKey(next)}T${state.profile.nightMorning||"08:00"}`),{required:true})+`<p class="muted" style="grid-column:1/-1;margin:0;font-size:12px">Noc, która trwa teraz, rozpocznij w zakładce Dziś.</p>`,v=>{
+      const start=iso(v.start),end=iso(v.end),a=Date.parse(start),b=Date.parse(end);
+      if(b<=a)throw Error("Koniec snu musi być po jego początku.");if(b>Date.now())throw Error("Koniec snu nie może być w przyszłości.");if(b-a>16*3600000)throw Error("Noc nie może trwać dłużej niż 16 godzin. Sprawdź daty.");
+      if(state.entries.some(e=>e.kind==="night"&&Date.parse(e.start)<b&&(e.end?Date.parse(e.end):Date.now())>a))throw Error("W tym czasie jest już zapisany sen nocny.");
+      state.entries.push({id:uid(),kind:"night",start,windowStart:windowStartFor(start),end,events:[]});notify("Dodano sen nocny.");
+    });
+  }
+  function napStartForm(){
+    const running=state.timer,shown=running?toLocalInput(running.startedAt):nowLocalInput();
+    formModal(running?"Popraw początek drzemki":"Od kiedy trwa drzemka?",`<div class="field full"><span class="muted" style="font-size:12px;font-weight:700">Zaczęła się</span><div class="button-row">${[5,10,15,20,30,45,60].map(m=>`<button class="secondary small-button" type="button" data-nap-ago="${m}">${m} min temu</button>`).join("")}</div></div>`+field("Albo podaj godzinę","start","datetime-local",shown,{required:true,full:true}),v=>{
+      const start=Date.parse(iso(v.start)),timer=state.timer;
+      if(start>Date.now())throw Error("Początek drzemki nie może być w przyszłości.");
+      if(Date.now()-start>12*3600000)throw Error("To ponad 12 godzin temu. Zakończoną drzemkę dodaj w Historii.");
+      if(!running){
+        if(timer)throw Error("Drugi telefon już uruchomił stoper.");
+        state.timer={startedAt:new Date(start).toISOString(),segmentStarted:start,accumulated:0,running:true};notify("Stoper liczy od podanej godziny.");return;
+      }
+      if(!timer||timer.startedAt!==running.startedAt)throw Error("Ta drzemka została już zakończona lub zmieniona.");
+      if(v.start===shown)return;
+      // Pauses made so far stay as they are; only the beginning moves.
+      const moved=Date.parse(timer.startedAt)-start,next={...timer,startedAt:new Date(start).toISOString()};
+      if(timer.running&&!timer.accumulated)next.segmentStarted=start;else next.accumulated+=moved;
+      if(next.accumulated<0)throw Error("Ta godzina jest późniejsza niż pierwsza pauza.");
+      state.timer=next;notify("Poprawiono początek drzemki.");
+    },running?"Zapisz":"Uruchom stoper");
+  }
   function actionForm(action,e=null){
     if(action==="profile"){
       const p=state.profile,referenceField=`<div class="field full"><label for="f-growthReference">Siatka referencyjna WHO (opcjonalnie)</label><select id="f-growthReference" name="growthReference"><option value="" ${!p.growthReference?"selected":""}>Nie wybrano</option><option value="girls" ${p.growthReference==="girls"?"selected":""}>Dziewczynki</option><option value="boys" ${p.growthReference==="boys"?"selected":""}>Chłopcy</option></select></div>`;
@@ -658,7 +692,7 @@
       });
     }
     if(action==="nap"){
-      const now=nowLocalInput(),start=e?.start?toLocalInput(e.start):now,end=e?.end?toLocalInput(e.end):now;
+      const now=defaults().time,start=e?.start?toLocalInput(e.start):now,end=e?.end?toLocalInput(e.end):now;
       const f=field("Początek","start","datetime-local",start,{required:true})+field("Koniec","end","datetime-local",end,{required:true})+field("Notatka (opcjonalnie)","note","textarea",e?.note||"",{full:true});
       return formModal(e?"Edytuj drzemkę":"Dodaj drzemkę",f,v=>{const s=iso(v.start),en=iso(v.end),durationMs=BabyCore.napDuration({start:s,end:en});if(durationMs<=0)throw Error("Koniec drzemki musi być po jej początku.");const r={...(e||{}),id:e?.id||uid(),kind:"nap",start:s,end:en,durationMs,note:v.note||""};if(e)replace(r);else state.entries.push(r);notify(e?"Zapisano drzemkę.":"Dodano drzemkę.")});
     }
@@ -887,6 +921,9 @@
     if(action==="stat-prev"||action==="stat-next"){const d=new Date(`${statsDay}T12:00:00`);d.setDate(d.getDate()+(action==="stat-next"?1:-1));statsDay=BabyCore.localDateKey(d);render();return}
     if(action==="night-close")return setNight(false);
     if(action==="night-lullaby"){setNight(false);changeTab("connections");return}
+    if(action==="history-add")return historyAdd();
+    if(action==="night-past")return pastNightForm();
+    if(action==="timer-earlier")return napStartForm();
     if(action==="history-more"){historyDays+=30;render();return}
     if(action==="report")return createReport();
     if(action==="notifications"){window.OliLifeDevice?.requestNotifications();notify("Jeśli okno się nie pojawi, włącz powiadomienia w ustawieniach telefonu.");return}
@@ -925,6 +962,7 @@
     const spotify=ev.target.closest("[data-spotify-open]");if(spotify){const url=spotify.dataset.spotifyOpen;if(window.OliLifeUpdater?.openSpotify)window.OliLifeUpdater.openSpotify(url);else window.open(url,"_blank","noopener");return}
     const theme=ev.target.closest("[data-theme-choice]");if(theme){const value=theme.dataset.themeChoice;if(["white","green","blue","black"].includes(value)){state.settings={...state.settings,theme:value};applyTheme();persistRender()}return}
     const whoSex=ev.target.closest("[data-who-sex]");if(whoSex){const value=whoSex.dataset.whoSex;if(["girls","boys"].includes(value)){state.profile={...state.profile,growthReference:value};persistRender()}return}
+    const napAgo=ev.target.closest("[data-nap-ago]");if(napAgo){$("#f-start").value=toLocalInput(Date.now()-Number(napAgo.dataset.napAgo)*60000);return}
     const statDays=ev.target.closest("[data-stat-days]");if(statDays){statsDays=Number(statDays.dataset.statDays);render();return}
     const statDay=ev.target.closest("[data-stat-day]");if(statDay){statsDay=statDay.dataset.statDay;render();return}
     const member=ev.target.closest("[data-remove-member]");if(member){if(confirm("Usunąć tę osobę z rodziny? Straci dostęp do wspólnego dziennika."))window.OliCloud.removeMember(member.dataset.removeMember).then(()=>{$("#modal-root").innerHTML="";notify("Usunięto z rodziny.")}).catch(error=>notify(error.message));return}
@@ -933,11 +971,11 @@
     const nightEventDelete=ev.target.closest("[data-delete-night-event]");if(nightEventDelete){const e=state.entries.find(x=>x.id===nightEventDelete.dataset.deleteNightEvent),index=Number(nightEventDelete.dataset.eventIndex);if(!e?.events?.[index])return;if(confirm("Usunąć to zdarzenie snu? Tej operacji nie można cofnąć.")){const target=e.events[index],live=state.entries.find(x=>x.id===e.id);if(live)live.events=(live.events||[]).filter(x=>x.type!==target.type||x.at!==target.at);persistRender();notify("Usunięto zdarzenie snu.")}return}
     const edit=ev.target.closest("[data-edit]");if(edit){const e=state.entries.find(x=>x.id===edit.dataset.edit);if(!e)return;if(e.kind==="feed")actionForm(e.type,e);else actionForm(e.kind,e);return}
     const del=ev.target.closest("[data-delete]");if(del){deleteEntry(del.dataset.delete);return}
-    const shift=ev.target.closest("[data-day-shift]");if(shift){const d=new Date(`${selectedDate}T12:00:00`);d.setDate(d.getDate()+Number(shift.dataset.dayShift));selectedDate=BabyCore.localDateKey(d);render();return}
+    const shift=ev.target.closest("[data-day-shift]");if(shift){const d=new Date(`${selectedDate}T12:00:00`);d.setDate(d.getDate()+Number(shift.dataset.dayShift));selectedDate=BabyCore.localDateKey(d);if(selectedDate>todayKey())selectedDate=todayKey();render();return}
     const metric=ev.target.closest("[data-metric]");if(metric){growthMetric=metric.dataset.metric;render();return}
     if(ev.target.closest("[data-close-modal]")||ev.target.matches("[data-close-overlay]"))$("#modal-root").innerHTML="";
   });
-  document.addEventListener("change",ev=>{if(ev.target.id==="f-type"&&$("#night-amount")){$("#night-amount").hidden=ev.target.value!=="feed";return}if(ev.target.id==="stats-days"){statsDays=Math.max(2,Math.min(180,Math.round(Number(ev.target.value))||14));render();return}if(ev.target.id==="night-brightness"){save(false);return}if(ev.target.id==="day-picker"){selectedDate=ev.target.value||todayKey();render();return}if(ev.target.id==="who-month-slider"){growthMonth=Number(ev.target.value);render()}});
+  document.addEventListener("change",ev=>{if(ev.target.id==="f-type"&&$("#night-amount")){$("#night-amount").hidden=ev.target.value!=="feed";return}if(ev.target.id==="stats-days"){statsDays=Math.max(2,Math.min(180,Math.round(Number(ev.target.value))||14));render();return}if(ev.target.id==="night-brightness"){save(false);return}if(ev.target.id==="day-picker"){selectedDate=ev.target.value&&ev.target.value<=todayKey()?ev.target.value:todayKey();render();return}if(ev.target.id==="who-month-slider"){growthMonth=Number(ev.target.value);render()}});
   document.addEventListener("input",ev=>{if(ev.target.id==="voice-text")voicePreview();if(ev.target.id==="night-brightness"){state.settings={...state.settings,nightBrightness:Number(ev.target.value)};applyNightLevel()}if(ev.target.id==="lullaby-volume")window.OliLifeLullaby?.setVolume(Number(ev.target.value));if(ev.target.id==="torch-level"){window.OliLifeTorch?.setLevel(Number(ev.target.value));$("#torch-level-label").textContent=`${ev.target.value} z ${ev.target.max}`}});
   setInterval(()=>{refreshLullaby();refreshTorch();refreshHome();refreshSince();takeDeviceAction();checkNewDay()},1000);
   document.addEventListener("change",ev=>{const file=ev.target.id==="library-file"&&ev.target.files?.[0];if(file)libraryTask("Dodawanie",async progress=>{await window.OliCloud.uploadLullaby(file,library,progress);return "Dodano kołysankę do biblioteki."})});

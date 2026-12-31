@@ -166,6 +166,11 @@ body .card > p { font-size: 13px; line-height: 1.55; margin: 8px 0 0; }
 #voice-preview { margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-alt); font-size: 14px; }
 #voice-preview p { margin: 4px 0; }
 #voice-preview .voice-error { color: var(--danger-text); }
+body .timer-card .secondary { background: var(--paper); border: 1px solid var(--line); }
+body .timer-card .subtitle { margin-bottom: 12px; }
+body .date-controls button:disabled { opacity: .35; }
+body .history-add { grid-template-columns: 1fr 1fr; }
+body .history-add .quick-button { min-height: 60px; flex-direction: row; align-items: center; }
 body .since-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 body .night-open { width: 100%; margin-top: 12px; }
 body .since-card { padding: 14px; }
