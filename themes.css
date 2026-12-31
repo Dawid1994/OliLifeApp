@@ -182,6 +182,10 @@ body .since-card { padding: 14px; }
 .night-button.on { background: #3a2917; border-color: #c9a27c; }
 .night-button.wide { grid-column: 1 / -1; min-height: 64px; }
 .night-button.wide span { display: inline; font-size: 18px; margin-right: 8px; }
+/* Forms opened from the night mode stay dark too. */
+.night-on .modal { --paper: #140f0a; --ink: #d3b08c; --muted: #a58a6c; --line: #4a3a2b; --surface-alt: #2a1f14; --green: #c9a27c; --primary-text: #140f0a; --notice-bg: #2a1f14; --notice-color: #d3b08c; color-scheme: dark; }
+.night-on .modal-backdrop { background: #000000cc; }
+.night-on .toast { background: #2a1f14; color: #d3b08c; }
 #night-content { display: flex; flex-direction: column; gap: 14px; }
 .night-light { display: block; font-size: 15px; font-weight: 700; }
 .night-light input { display: block; width: 100%; height: 44px; margin: 0; accent-color: #c9a27c !important; }

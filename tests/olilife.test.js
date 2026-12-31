@@ -56,6 +56,12 @@ test("stats: totals agree with the report and averages skip today",()=>{
   assert.equal(rows[1].bottleMl,300);assert.equal(rows[1].napMs,2*3600000);
   assert.equal(stats.averages(rows).bottleMl,300);assert.equal(stats.averages(rows).nightMs,9*3600000);
 });
+test("night bottles count once, on the day they were given",()=>{
+  const night={id:"x",kind:"night",start:at(28,20),end:at(29,6),events:[{type:"feed",at:at(28,23),amount:90},{type:"feed",at:at(29,3),amount:110},{type:"feed",at:at(29,5)}]};
+  const rows=stats.totals([night,bottle(29,12)],3,NOW);
+  assert.deepEqual([rows[1].bottles,rows[1].bottleMl,rows[1].nightFeeds,rows[1].feeds],[2,210,2,3]);
+  assert.deepEqual([rows[2].bottles,rows[2].bottleMl,rows[2].feeds],[1,90,1]);
+});
 test("stats: rhythm splits a night at midnight",()=>{
   const rows=stats.rhythm(data,2,NOW);
   assert.deepEqual(rows[1].sleep.filter(s=>s.type==="night").map(s=>[s.from,s.to]),[[0,120],[180,360],[1200,1440]]);

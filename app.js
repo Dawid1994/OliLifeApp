@@ -108,7 +108,7 @@
   function header(eyebrow,title,subtitle=""){return `<div class="page-heading"><div class="eyebrow">${eyebrow}</div><h1>${title}</h1>${subtitle?`<div class="subtitle">${subtitle}</div>`:""}</div>`}
   function datePicker(){return `<div class="date-row"><div class="date-controls"><button data-day-shift="-1" aria-label="Poprzedni dzień">‹</button><span class="date-label">${esc(dateLabel(selectedDate))}</span><button data-day-shift="1" aria-label="Następny dzień">›</button></div><input class="date-picker" id="day-picker" type="date" value="${selectedDate}" aria-label="Wybierz dzień"></div>`}
   function renderToday(){
-    const list=entriesForDay(selectedDate).filter(e=>e.kind!=="night"), nights=nightSessionsForDay(selectedDate), feeds=list.filter(e=>e.kind==="feed"), bottles=feeds.filter(e=>e.type==="bottle"), solids=feeds.filter(e=>e.type==="solid"), water=list.filter(e=>e.kind==="water"), poop=list.filter(e=>e.kind==="poop"), baths=sorted(list.filter(e=>e.kind==="bath")), naps=list.filter(e=>e.kind==="nap"), night=nights.find(e=>!e.end)||nights[0];
+    const list=entriesForDay(selectedDate).filter(e=>e.kind!=="night"), nights=nightSessionsForDay(selectedDate), feeds=list.filter(e=>e.kind==="feed"), bottles=[...feeds.filter(e=>e.type==="bottle"),...BabyCore.nightFeeds(state.entries).filter(f=>f.amount!==null&&localKeyFromDateTime(f.time)===selectedDate)].sort((a,b)=>new Date(b.time)-new Date(a.time)), solids=feeds.filter(e=>e.type==="solid"), water=list.filter(e=>e.kind==="water"), poop=list.filter(e=>e.kind==="poop"), baths=sorted(list.filter(e=>e.kind==="bath")), naps=list.filter(e=>e.kind==="nap"), night=nights.find(e=>!e.end)||nights[0];
     const nightMath=night?BabyCore.nightSleepSegments(night):null;
     return `${header("WSPÓLNY DZIENNIK",`Dzień dobry${state.profile.name?`, ${esc(state.profile.name)}`:""}`,"Małe chwile, zapisane razem.")}${datePicker()}
     <section class="card hero-card"><div class="baby-line"><div class="avatar">♡</div><div><h2>${esc(state.profile.name||"Wasze dziecko")}</h2><p>${esc(ageLabel(state.profile.birthDate))}</p></div><button class="text-button" data-action="profile" style="margin-left:auto">Edytuj profil</button></div>
@@ -135,7 +135,7 @@
       <div class="entry"><span class="entry-symbol">💩</span><div class="entry-text"><strong>${poop.length} wypróżnień</strong><small>${poop.length?poop.map(e=>esc(e.consistency)).join(" · "):"Brak zapisów"}</small></div></div>
       <div class="entry"><span class="entry-symbol">🛁</span><div class="entry-text"><strong>Kąpiel</strong><small>${baths.length?baths.map(e=>timeLabel(e.time)).reverse().join(" · "):"Brak zapisów"}</small></div></div>
       <div class="entry"><span class="entry-symbol">☁</span><div class="entry-text"><strong>${naps.length} drzemki</strong><small>${naps.length?`Łącznie ${BabyCore.formatDuration(naps.reduce((n,e)=>n+(Number(e.durationMs)||0),0))}`:"Brak zapisów"}</small></div></div>
-      <div class="entry"><span class="entry-symbol">☾</span><div class="entry-text"><strong>${night?night.end?"Sen nocny":"Sen nocny trwa":"Brak wpisu o śnie nocnym"}</strong><small>${nightMath?`${nightMath.windowMs===null?"":`okno 19:00–${esc(state.profile.nightMorning||"08:00")} · minęło ${BabyCore.formatDuration(nightMath.windowMs)} · `}łączny sen ${BabyCore.formatDuration(nightMath.totalSleepMs)} · ${nightMath.wakeCount} pobudek${nightMath.active?" · dziecko oznaczone jako śpiące":""}${nightMath.segments.length?`<br>Odcinki snu: ${nightMath.segments.map((seg,i)=>`${i+1}. ${timeLabel(seg.start)}–${timeLabel(seg.end)} (${BabyCore.formatDuration(seg.duration)})`).join(" · ")}`:""}`:"Nie zakładamy snu bez wpisu rodzica."}${night?.events?.length?`<br>${night.events.map(ev=>`${ev.type==="wake"?"Pobudka":ev.type==="resleep"?"Zaśnięcie ponownie":"Karmienie"} ${timeLabel(ev.at)}`).join(" · ")}`:""}</small></div></div>
+      <div class="entry"><span class="entry-symbol">☾</span><div class="entry-text"><strong>${night?night.end?"Sen nocny":"Sen nocny trwa":"Brak wpisu o śnie nocnym"}</strong><small>${nightMath?`${nightMath.windowMs===null?"":`okno 19:00–${esc(state.profile.nightMorning||"08:00")} · minęło ${BabyCore.formatDuration(nightMath.windowMs)} · `}łączny sen ${BabyCore.formatDuration(nightMath.totalSleepMs)} · ${nightMath.wakeCount} pobudek${nightMath.active?" · dziecko oznaczone jako śpiące":""}${nightMath.segments.length?`<br>Odcinki snu: ${nightMath.segments.map((seg,i)=>`${i+1}. ${timeLabel(seg.start)}–${timeLabel(seg.end)} (${BabyCore.formatDuration(seg.duration)})`).join(" · ")}`:""}`:"Nie zakładamy snu bez wpisu rodzica."}${night?.events?.length?`<br>${night.events.map(ev=>`${ev.type==="wake"?"Pobudka":ev.type==="resleep"?"Zaśnięcie ponownie":"Karmienie"} ${timeLabel(ev.at)}${ev.type==="feed"&&Number(ev.amount)>0?` (${esc(ev.amount)} ml)`:""}`).join(" · ")}`:""}</small></div></div>
     </div></section>
     <div class="section-title"><h2>Oś dnia</h2><button class="text-button" data-tab-link="history">Historia</button></div>
      <section class="card">${renderTimeline(timelineForDay(selectedDate))}</section>`;
@@ -173,10 +173,10 @@
       const [title,symbol]=labels[item.eventType]||["Zdarzenie snu","☾"];
       const session=item.eventType==="start"||item.eventType==="end",aria=item.eventType==="wake"?"pobudkę":title.toLowerCase();
       const actions=session?`<div class="entry-actions"><button class="mini-action" data-edit="${esc(item.entry.id)}" aria-label="Edytuj sen nocny">✎</button><button class="mini-action" data-delete="${esc(item.entry.id)}" aria-label="Usuń sen nocny">×</button></div>`:`<div class="entry-actions"><button class="mini-action" data-edit-night-event="${esc(item.entry.id)}" data-event-index="${item.eventIndex}" aria-label="Edytuj ${aria}">✎</button><button class="mini-action" data-delete-night-event="${esc(item.entry.id)}" data-event-index="${item.eventIndex}" aria-label="Usuń ${aria}">×</button></div>`;
-      return `<div class="entry"><span class="entry-time">${timeLabel(item.time)}</span><span class="entry-symbol">${symbol}</span><div class="entry-text"><strong>${title}</strong><small>${item.eventType==="start"?"Początek zapisu snu":item.eventType==="end"?"Koniec zapisu snu":"Zapisano przez rodzica"}</small></div>${actions}</div>`;
+      return `<div class="entry"><span class="entry-time">${timeLabel(item.time)}</span><span class="entry-symbol">${symbol}</span><div class="entry-text"><strong>${title}</strong><small>${item.eventType==="start"?"Początek zapisu snu":item.eventType==="end"?"Koniec zapisu snu":item.eventType==="feed"?Number(item.entry.events[item.eventIndex]?.amount)>0?`${esc(item.entry.events[item.eventIndex].amount)} ml mleka`:"bez ilości — dodasz ją ołówkiem":"Zapisano przez rodzica"}</small></div>${actions}</div>`;
     }).join("")}</div>`;
   }
-  function lastBottleAmount(){const e=sorted(state.entries.filter(x=>x.kind==="feed"&&x.type==="bottle"))[0];return e?.amount||""}
+  function lastBottleAmount(){const e=sorted([...state.entries.filter(x=>x.kind==="feed"&&x.type==="bottle"),...BabyCore.nightFeeds(state.entries).filter(f=>f.amount!==null)])[0];return e?.amount||""}
   function renderHistory(){const dates=timelineDates();if(!dates.includes(selectedDate))dates.unshift(selectedDate);const shared=Boolean(cloudStatus.familyId);return `${header("WSPOMNIENIA","Historia","Wybierz dzień i zobacz wszystkie zapisane zdarzenia.")}${datePicker()}<div class="notice"><strong>${shared?"Wspólny dziennik":"Dane lokalne"}</strong>${shared?"Wpisy są synchronizowane z rodziną przez internet. Zmiany zapisane offline wyślą się po odzyskaniu połączenia.":"Wpisy są tylko na tym urządzeniu, dopóki nie zalogujesz się i nie połączysz z rodziną. Możesz wyeksportować kopię w ustawieniach."}</div>${dates.slice(0,historyDays).map(day=>`<div class="history-date">${esc(dateLabel(day))} <span class="muted" style="font-size:12px;font-weight:400">${day}</span></div><section class="card">${renderTimeline(timelineForDay(day))}</section>`).join("")}${dates.length>historyDays?`<button class="secondary" style="width:100%" data-action="history-more">Pokaż starsze dni</button>`:""}`}
   function renderGrowth(){
     const ms=sorted(state.entries.filter(e=>e.kind==="measurement")).reverse();
@@ -723,24 +723,40 @@
       const start=nowLocalInput();return formModal("Rozpocznij sen nocny",field("Początek snu","start","datetime-local",start,{required:true})+`<p class="muted" style="font-size:12px;grid-column:1/-1">Domyślne okno podsumowania: 19:00–${esc(state.profile.nightMorning||"08:00")}. Godzinę snu, pobudki i zakończenie zapisujesz ręcznie — aplikacja nie dopowiada snu.</p>`,v=>{const s=iso(v.start);if(new Date(s)>Date.now())throw Error("Początek snu nie może być w przyszłości.");state.entries.push({id:uid(),kind:"night",start:s,windowStart:windowStartFor(s),end:null,events:[]});notify("Rozpoczęto zapis snu nocnego.")});
     }
   }
+  const NIGHT_AMOUNT=value=>`<div class="field full" id="night-amount"><label for="f-amount">Ilość mleka (ml, opcjonalnie)</label><input id="f-amount" name="amount" type="number" inputmode="numeric" min="1" max="2000" step="1" value="${esc(value||"")}"></div>`;
+  function nightEvent(type,at,amount){return {type,at,...(type==="feed"&&String(amount||"").trim()?{amount:BabyCore.validateNumber(amount,1,2000,"Ilość mleka")}:{})}}
+  function checkNightTime(night,at){
+    const t=Date.parse(at);
+    if(t<Date.parse(night.start))throw Error("Godzina nie może być wcześniejsza niż początek snu.");
+    if(night.end&&t>Date.parse(night.end))throw Error("Godzina nie może być późniejsza niż koniec snu.");
+    if(t>Date.now())throw Error("Godzina nie może być w przyszłości.");
+  }
+  function nightFeedForm(night){
+    const opened=new Date(),shown=nowLocalInput();
+    formModal("Karmienie nocne",NIGHT_AMOUNT(lastBottleAmount())+field("Godzina","at","datetime-local",shown,{required:true,full:true})+`<p class="muted" style="grid-column:1/-1;margin:0;font-size:12px">Przy karmieniu piersią usuń ilość i zapisz puste pole.</p>`,v=>{
+      const live=state.entries.find(x=>x.id===night.id);if(!live)throw Error("Ten sen został usunięty na drugim telefonie.");
+      // The input has no seconds; keep them when the time was not changed, so a just started night accepts it.
+      const at=v.at===shown?opened.toISOString():iso(v.at);checkNightTime(live,at);
+      replace({...live,events:[...(live.events||[]),nightEvent("feed",at,v.amount)]});notify("Zapisano karmienie nocne.");
+    });
+  }
   function nightEventForm(entry,index){
     const current=entry?.events?.[index];if(!current)return;
     const labels={wake:"Pobudka",resleep:"Ponowne zaśnięcie",feed:"Karmienie nocne"};
     const options=Object.entries(labels).map(([value,label])=>`<option value="${value}" ${current.type===value?"selected":""}>${label}</option>`).join("");
-    const fields=`<div class="field"><label for="f-type">Rodzaj zdarzenia</label><select id="f-type" name="type">${options}</select></div>`+field("Godzina","at","datetime-local",toLocalInput(current.at),{required:true});
-    return formModal("Edytuj zdarzenie snu",fields,v=>{
+    const fields=`<div class="field"><label for="f-type">Rodzaj zdarzenia</label><select id="f-type" name="type">${options}</select></div>`+field("Godzina","at","datetime-local",toLocalInput(current.at),{required:true})+NIGHT_AMOUNT(current.amount);
+    const form= formModal("Edytuj zdarzenie snu",fields,v=>{
       if(!labels[v.type])throw Error("Wybierz prawidłowy rodzaj zdarzenia.");
-      const at=iso(v.at),t=Date.parse(at);
-      if(t<Date.parse(entry.start))throw Error("Godzina nie może być wcześniejsza niż początek snu.");
-      if(entry.end&&t>Date.parse(entry.end))throw Error("Godzina nie może być późniejsza niż koniec snu.");
-      if(t>Date.now())throw Error("Godzina nie może być w przyszłości.");
+      const at=v.at===toLocalInput(current.at)?current.at:iso(v.at);checkNightTime(entry,at);
       // The other phone may have added events since this form was opened.
       const live=state.entries.find(x=>x.id===entry.id),events=[...(live?.events||[])],position=events.findIndex(x=>x.type===current.type&&x.at===current.at);
       if(position<0)throw Error("To zdarzenie zostało zmienione na drugim telefonie.");
-      events[position]={...events[position],type:v.type,at};
+      events[position]=nightEvent(v.type,at,v.amount);
       replace({...live,events});
       notify("Zapisano zdarzenie snu.");
     });
+    $("#night-amount").hidden=current.type!=="feed";
+    return form;
   }
   function replace(record){const i=state.entries.findIndex(x=>x.id===record.id);if(i>=0)state.entries[i]=record}
   function deleteEntry(id){const e=state.entries.find(x=>x.id===id);if(!e)return;if(confirm(`Usunąć wpis „${kindName(e)}”? Tej operacji nie można cofnąć.`)){state.entries=state.entries.filter(x=>x.id!==id);persistRender();notify("Usunięto wpis.")}}
@@ -849,7 +865,7 @@
       if(e.kind==="temperature"&&!Number.isFinite(Number(e.temperature)))throw Error("Kopia zawiera nieprawidłową temperaturę.");
       if(e.kind==="nap"&&(!validDate(e.start)||!validDate(e.end)||!Number.isFinite(Number(e.durationMs))||Number(e.durationMs)<0))throw Error("Kopia zawiera nieprawidłową drzemkę.");
       if(e.kind==="measurement"&&(!validDate(e.measuredAt)||e.weight!=null&&(!Number.isFinite(Number(e.weight))||Number(e.weight)<.1||Number(e.weight)>100)||e.height!=null&&(!Number.isFinite(Number(e.height))||Number(e.height)<1||Number(e.height)>250)))throw Error("Kopia zawiera nieprawidłowy pomiar.");
-      if(e.kind==="night"&&(!validDate(e.start)||e.end!==null&&!validDate(e.end)||e.end!==null&&Date.parse(e.end)<=Date.parse(e.start)||Date.parse(e.start)>Date.now()||e.windowStart!=null&&(!validDate(e.windowStart)||Date.parse(e.windowStart)>Date.parse(e.start))||!Array.isArray(e.events)||e.events.length>2000||e.events.some(x=>!["wake","resleep","feed"].includes(x.type)||!validDate(x.at))))throw Error("Kopia zawiera nieprawidłowy sen nocny.");
+      if(e.kind==="night"&&(!validDate(e.start)||e.end!==null&&!validDate(e.end)||e.end!==null&&Date.parse(e.end)<=Date.parse(e.start)||Date.parse(e.start)>Date.now()||e.windowStart!=null&&(!validDate(e.windowStart)||Date.parse(e.windowStart)>Date.parse(e.start))||!Array.isArray(e.events)||e.events.length>2000||e.events.some(x=>!["wake","resleep","feed"].includes(x.type)||!validDate(x.at)||x.amount!=null&&!(Number(x.amount)>=1&&Number(x.amount)<=2000))))throw Error("Kopia zawiera nieprawidłowy sen nocny.");
     }
     const integrations={...emptyState().integrations,...d.integrations},profile={...emptyState().profile,...d.profile},settings={...emptyState().settings,...d.settings};
     if(!["","girls","boys"].includes(profile.growthReference))profile.growthReference="";
@@ -892,7 +908,8 @@
     if(action==="timer-pause"&&state.timer?.running){state.timer.accumulated=timerElapsed(state.timer);state.timer.running=false;state.timer.segmentStarted=null;persistRender();return}
     if(action==="timer-resume"&&state.timer&&!state.timer.running){state.timer.running=true;state.timer.segmentStarted=Date.now();persistRender();return}
     if(action==="timer-finish"&&state.timer){try{finishNap()}catch(error){notify(error.message);return}persistRender();notify("Drzemka zapisana.");return}
-    if(action==="night-wake"||action==="night-resleep"||action==="night-feed"){const n=state.entries.find(x=>x.id===id);if(!n)return;n.events=n.events||[];n.events.push({type:action==="night-wake"?"wake":action==="night-resleep"?"resleep":"feed",at:new Date().toISOString()});$("#modal-root").innerHTML="";persistRender();notify(action==="night-feed"?"Zapisano karmienie nocne.":action==="night-wake"?"Zapisano pobudkę.":"Zapisano ponowne zaśnięcie.");return}
+    if(action==="night-feed"){const n=state.entries.find(x=>x.id===id);if(n)nightFeedForm(n);return}
+    if(action==="night-wake"||action==="night-resleep"){const n=state.entries.find(x=>x.id===id);if(!n)return;n.events=n.events||[];n.events.push({type:action==="night-wake"?"wake":"resleep",at:new Date().toISOString()});$("#modal-root").innerHTML="";persistRender();notify(action==="night-wake"?"Zapisano pobudkę.":"Zapisano ponowne zaśnięcie.");return}
     if(action==="night-end"){const n=state.entries.find(x=>x.id===id);if(isStale(n))return nightEndForm(n);if(n){n.end=new Date().toISOString();$("#modal-root").innerHTML="";persistRender();notify("Zakończono zapis snu nocnego.")}return}
     if(action==="export"){const text=JSON.stringify({format:"blisko-backup-v1",exportedAt:new Date().toISOString(),data:state},null,2);if(window.OliLifeDevice?.saveFile){window.OliLifeDevice.saveFile(`olilife-kopia-${todayKey()}.json`,text);return}const blob=new Blob([text],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`olilife-kopia-${todayKey()}.json`;a.click();URL.revokeObjectURL(a.href);notify("Pobrano kopię danych.");return}
     if(action==="import"){$("#import-file")?.click();return}
@@ -920,7 +937,7 @@
     const metric=ev.target.closest("[data-metric]");if(metric){growthMetric=metric.dataset.metric;render();return}
     if(ev.target.closest("[data-close-modal]")||ev.target.matches("[data-close-overlay]"))$("#modal-root").innerHTML="";
   });
-  document.addEventListener("change",ev=>{if(ev.target.id==="stats-days"){statsDays=Math.max(2,Math.min(180,Math.round(Number(ev.target.value))||14));render();return}if(ev.target.id==="night-brightness"){save(false);return}if(ev.target.id==="day-picker"){selectedDate=ev.target.value||todayKey();render();return}if(ev.target.id==="who-month-slider"){growthMonth=Number(ev.target.value);render()}});
+  document.addEventListener("change",ev=>{if(ev.target.id==="f-type"&&$("#night-amount")){$("#night-amount").hidden=ev.target.value!=="feed";return}if(ev.target.id==="stats-days"){statsDays=Math.max(2,Math.min(180,Math.round(Number(ev.target.value))||14));render();return}if(ev.target.id==="night-brightness"){save(false);return}if(ev.target.id==="day-picker"){selectedDate=ev.target.value||todayKey();render();return}if(ev.target.id==="who-month-slider"){growthMonth=Number(ev.target.value);render()}});
   document.addEventListener("input",ev=>{if(ev.target.id==="voice-text")voicePreview();if(ev.target.id==="night-brightness"){state.settings={...state.settings,nightBrightness:Number(ev.target.value)};applyNightLevel()}if(ev.target.id==="lullaby-volume")window.OliLifeLullaby?.setVolume(Number(ev.target.value));if(ev.target.id==="torch-level"){window.OliLifeTorch?.setLevel(Number(ev.target.value));$("#torch-level-label").textContent=`${ev.target.value} z ${ev.target.max}`}});
   setInterval(()=>{refreshLullaby();refreshTorch();refreshHome();refreshSince();takeDeviceAction();checkNewDay()},1000);
   document.addEventListener("change",ev=>{const file=ev.target.id==="library-file"&&ev.target.files?.[0];if(file)libraryTask("Dodawanie",async progress=>{await window.OliCloud.uploadLullaby(file,library,progress);return "Dodano kołysankę do biblioteki."})});

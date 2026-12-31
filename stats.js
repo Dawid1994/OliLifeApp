@@ -33,7 +33,7 @@
   }
   // Daily totals reuse the report's rules, so both screens always show the same numbers.
   function totals(entries,days,now=Date.now()){
-    return OliReport.dailyRows(entries,days,now).map(r=>({...r,feeds:r.bottles+r.solids+r.nightFeeds,sleepMs:r.napMs+r.nightMs,sleepKnown:r.naps>0||r.nights>0}));
+    return OliReport.dailyRows(entries,days,now).map(r=>({...r,feeds:r.bottles+r.solids+r.nightFeeds-r.nightBottles,sleepMs:r.napMs+r.nightMs,sleepKnown:r.naps>0||r.nights>0}));
   }
   function averages(rows){
     const past=rows.slice(1),fed=past.filter(r=>r.feeds),bottle=past.filter(r=>r.bottles),slept=past.filter(r=>r.nights),naps=past.filter(r=>r.naps);

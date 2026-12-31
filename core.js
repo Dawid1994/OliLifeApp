@@ -40,6 +40,8 @@
     return {type:parts[0],id:parts[1],url:url.href};
   }
   function localDateKey(value){const d=new Date(value);if(!Number.isFinite(d.getTime()))return "";return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`}
+  // Feedings recorded during a night; amount is null when nobody entered the millilitres.
+  function nightFeeds(entries){return entries.filter(e=>e.kind==="night").flatMap(n=>(n.events||[]).filter(x=>x.type==="feed").map(x=>({time:x.at,amount:Number(x.amount)>0?Number(x.amount):null})))}
   // When did the last feeding happen, and since when is the child asleep or awake? Future entries are ignored.
   function sinceInfo(entries,timer,now=Date.now()){
     const past=value=>{const t=Date.parse(value);return Number.isFinite(t)&&t<=now?t:null},latest=list=>{const known=list.filter(t=>t!==null);return known.length?Math.max(...known):null};
@@ -57,7 +59,7 @@
     }
     return {feed,sleep};
   }
-  const api={sinceInfo,durationMs,formatDuration,napDuration,nightSleepSegments,validateNumber,normalizePhone,parseYouTubeUrl,parseSpotifyUrl,localDateKey};
+  const api={nightFeeds,sinceInfo,durationMs,formatDuration,napDuration,nightSleepSegments,validateNumber,normalizePhone,parseYouTubeUrl,parseSpotifyUrl,localDateKey};
   if(typeof module!=="undefined"&&module.exports)module.exports=api;
   root.BabyCore=api;
 })(typeof globalThis!=="undefined"?globalThis:this);

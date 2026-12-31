@@ -247,7 +247,7 @@
     });
   }
   function same(a,b){return JSON.stringify(a)===JSON.stringify(b)}
-  const eventKey=event=>`${event.type}|${event.at}`;
+  const eventKey=event=>`${event.type}|${event.at}|${event.amount??""}`;
   // Sends only the changed fields. Night events are added and removed one by one, so both
   // parents can record something at the same time without overwriting each other.
   function updateEntry(ref,before,after){

@@ -10,17 +10,19 @@
   function dayOf(entry){return BabyCore.localDateKey(entry.kind==="night"||entry.kind==="nap"?entry.end||entry.start:entry.time||entry.measuredAt)}
 
   function dailyRows(entries,days,now){
-    const rows=[];
+    const rows=[],fed=BabyCore.nightFeeds(entries).filter(f=>Date.parse(f.time)<=now);
     for(let i=0;i<days;i++){
       const date=new Date(now);date.setHours(12,0,0,0);date.setDate(date.getDate()-i);
       const key=BabyCore.localDateKey(date),list=entries.filter(e=>!OUTSIDE.includes(e.kind)&&dayOf(e)===key),of=kind=>list.filter(e=>e.kind===kind);
-      const bottles=of("feed").filter(e=>e.type==="bottle"),nights=of("night").filter(e=>e.end);
+      // A feeding is a single moment, so it belongs to its own day even when the night ends later.
+      const nightFed=fed.filter(f=>BabyCore.localDateKey(f.time)===key),nightBottles=nightFed.filter(f=>f.amount!==null);
+      const bottles=[...of("feed").filter(e=>e.type==="bottle"),...nightBottles],nights=of("night").filter(e=>e.end);
       const nightMath=nights.map(n=>BabyCore.nightSleepSegments(n));
       rows.push({
-        key,empty:!list.length,
+        key,empty:!list.length&&!nightFed.length,
         bottles:bottles.length,bottleMl:bottles.reduce((sum,e)=>sum+num(e.amount),0),
         solids:of("feed").filter(e=>e.type==="solid").length,
-        nightFeeds:nights.reduce((sum,n)=>sum+(n.events||[]).filter(x=>x.type==="feed").length,0),
+        nightFeeds:nightFed.length,nightBottles:nightBottles.length,
         waterMl:of("water").reduce((sum,e)=>sum+num(e.amount),0),water:of("water").length,
         poop:of("poop").length,
         naps:of("nap").length,napMs:of("nap").reduce((sum,e)=>sum+num(e.durationMs),0),
@@ -66,7 +68,7 @@
       <h2>Podane leki</h2>${table(["Data","Lek","Ilość","Kto podał","Uwagi"],of("medicine").map(e=>[esc(when(e.time)),esc(e.name),esc(e.dose)||"—",esc(e.by)||"—",esc(e.note)||"—"]),"Brak zapisów w tym okresie.")}
       <h2>Ostatnie pomiary</h2>${table(["Data","Waga","Wzrost","Uwagi"],measurements.map(e=>[esc(when(e.measuredAt)),e.weight?`${esc(num(e.weight).toLocaleString("pl-PL",{maximumFractionDigits:3}))} kg`:"—",e.height?`${esc(num(e.height).toLocaleString("pl-PL",{maximumFractionDigits:3}))} cm`:"—",esc(e.note)||"—"]),"Brak pomiarów.")}
       ${notes.length?`<h2>Notatki rodziców</h2>${table(["Data","Dotyczy","Notatka"],notes.map(e=>[esc(when(at(e))),esc(kind[e.kind]||"Wpis"),esc(e.note)]),"")}`:""}
-      <p class="small">Dane wpisane ręcznie przez rodziców w aplikacji OliLife. „—” oznacza brak zapisu, a niekoniecznie brak zdarzenia. Drzemki i sen nocny są przypisane do dnia, w którym się zakończyły. Raport nie jest oceną medyczną. Wygenerowano: ${esc(when(now))}.</p>
+      <p class="small">Dane wpisane ręcznie przez rodziców w aplikacji OliLife. „—” oznacza brak zapisu, a niekoniecznie brak zdarzenia. Butelki nocne z podaną ilością są wliczone w kolumnę „Butelki”. Drzemki i sen nocny są przypisane do dnia, w którym się zakończyły. Raport nie jest oceną medyczną. Wygenerowano: ${esc(when(now))}.</p>
     </body></html>`;
   }
   const api={build,dailyRows,DAY};
